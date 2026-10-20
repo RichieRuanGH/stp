@@ -1,0 +1,132 @@
+{
+  "files": {
+    "front": "01_前端页面.md",
+    "db": "02_数据库表.md",
+    "api": "03_后端API.md"
+  },
+  "headings": {
+    "front": "一、前端页面",
+    "db": "二、数据库表",
+    "api": "三、后端 API（OpenAPI）"
+  },
+  "api": {
+    "tags": [
+      "Auth",
+      "Users",
+      "Roles",
+      "Access policy",
+      "RooRooEx connection"
+    ],
+    "extraOps": [],
+    "excludeOps": [
+      "listApprovalPolicy",
+      "setApprovalMode"
+    ],
+    "tagNames": {
+      "Auth": "Auth · 认证",
+      "Users": "Users · 用户",
+      "Roles": "Roles · 角色与权限",
+      "Access policy": "Access policy · 安全策略",
+      "RooRooEx connection": "RooRooEx connection · RooRooEx 连接"
+    },
+    "general": "1.",
+    "detail": [],
+    "others": "8.",
+    "background": "9.",
+    "errors": "10."
+  },
+  "notes": {
+    "signIn": [
+      "登录：校验用户名密码，设置会话 Cookie；失败统一 401。",
+      "登录页“登录”"
+    ],
+    "signOut": [
+      "结束当前会话并清除 Cookie。",
+      "顶栏“退出登录”；修改密码页“退出登录”"
+    ],
+    "currentSession": [
+      "当前会话的用户、权限、角色、是否必须修改密码。",
+      "页面加载时恢复登录状态；决定菜单与按钮"
+    ],
+    "changePassword": [
+      "修改自己的密码；新密码须满足规则，清除“必须修改密码”。",
+      "修改密码页"
+    ],
+    "listUsers": [
+      "用户列表（不含 SYSTEM 用户），含角色、最近登录、待审批数。",
+      "用户页列表"
+    ],
+    "createUser": [
+      "新建用户，邮箱即用户名；LOG_ONLY 立即创建并返回一次性密码，DUAL_APPROVAL 提交申请。",
+      "新建用户抽屉"
+    ],
+    "updateUser": [
+      "修改姓名。",
+      "用户详情“资料”保存"
+    ],
+    "disableUser": [
+      "停用用户并结束其全部会话；不走审批。",
+      "用户详情“停用用户”"
+    ],
+    "reactivateUser": [
+      "重新启用已停用用户；按审批模式立即执行或提交申请。",
+      "用户详情“重新启用”"
+    ],
+    "grantRole": [
+      "授予角色；按审批模式立即执行或提交申请。",
+      "用户详情“授予角色”"
+    ],
+    "revokeRole": [
+      "收回角色；立即生效，不走审批。",
+      "用户详情角色“收回”"
+    ],
+    "resetCredential": [
+      "重置密码并结束全部会话；按审批模式立即执行或提交申请。",
+      "用户详情“重置密码”"
+    ],
+    "endUserSessions": [
+      "结束该用户全部会话。",
+      "用户详情“强制下线”"
+    ],
+    "listPermissions": [
+      "系统固定的权限清单。",
+      "角色页权限复选框"
+    ],
+    "listRoles": [
+      "角色列表，含权限与人数。",
+      "角色页列表；用户页授予角色下拉"
+    ],
+    "createRole": [
+      "新建角色及其权限。",
+      "新建角色抽屉"
+    ],
+    "updateRole": [
+      "修改角色名称、说明、权限（完整集合）。",
+      "修改角色抽屉"
+    ],
+    "deleteRole": [
+      "删除未被使用的非内置角色。",
+      "修改角色抽屉“删除角色”"
+    ],
+    "getSecurityPolicy": [
+      "读取安全策略（会话、登录、密码、审批过期、客户保留天数）。",
+      "访问策略页"
+    ],
+    "updateSecurityPolicy": [
+      "修改安全策略，只提交有变动的字段。",
+      "访问策略页“保存登录规则”"
+    ],
+    "getRooRooConnection": [
+      "读取 RooRooEx 连接配置；密码和验证器密钥从不返回。",
+      "RooRooEx 连接页"
+    ],
+    "saveRooRooConnection": [
+      "保存连接配置；密码、验证器密钥加密保存，只在传入时更新。",
+      "连接页“保存”"
+    ],
+    "testRooRooLogin": [
+      "用已保存的账号真实登录 Integral，验证配置可用。",
+      "连接页“测试登录”"
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "stp-console-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.9.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @stp/console dev",
+    "build": "pnpm --filter @stp/shared build && pnpm --filter @stp/rooroo-ex-client build && pnpm --filter @stp/api build && pnpm --filter @stp/console build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "typecheck": "pnpm -r exec tsc --noEmit",
+    "test": "pnpm -r test",
+    "db:create": "bash scripts/db.sh create",
+    "db:migrate": "bash scripts/db.sh migrate",
+    "db:seed": "bash scripts/db.sh seed",
+    "db:reset-test": "bash scripts/db.sh reset-test",
+    "db:status": "bash scripts/db.sh status",
+    "db:rollback": "bash scripts/db.sh rollback",
+    "db:psql": "bash scripts/db.sh psql",
+    "db:build-baseline": "node scripts/build-baseline-migration.mjs",
+    "test:int": "pnpm --filter @stp/api test:int",
+    "db:types": "bash scripts/db.sh types",
+    "db:demo": "bash scripts/db.sh demo",
+    "dev:api": "bash scripts/dev-api.sh",
+    "user:create-admin": "bash scripts/create-admin.sh",
+    "data:retire-demo": "bash scripts/retire-demo-data.sh",
+    "data:seed-waiting": "bash scripts/seed-waiting-demo.sh",
+    "data:retire-waiting": "bash scripts/retire-waiting-demo.sh",
+    "policy:set-approval": "bash scripts/set-approval-mode.sh",
+    "secret:key": "pnpm --filter @stp/api build >/dev/null && node apps/api/dist/scripts/generate-secret-key.js",
+    "api:openapi": "bash scripts/openapi.sh",
+    "api:openapi:check": "bash scripts/openapi.sh --check"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "argon2"
+    ]
+  }
+}

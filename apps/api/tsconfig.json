@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The API is CommonJS, unlike the console: NestJS dependency injection reads constructor
+    // parameter types from `emitDecoratorMetadata`, which needs TypeScript's own decorator
+    // transform. The base config targets a bundler, so those three options are overridden.
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    "lib": ["ES2022"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    // `verbatimModuleSyntax` under CommonJS forces `import x = require(...)`, which is not how
+    // NestJS code is written anywhere in its docs or in this guide's templates.
+    "verbatimModuleSyntax": false,
+    "types": ["node", "jest"]
+  },
+  "include": ["src", "test"]
+}

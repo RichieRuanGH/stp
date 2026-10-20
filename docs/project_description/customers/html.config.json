@@ -1,0 +1,101 @@
+{
+  "files": {
+    "front": "01_前端页面.md",
+    "db": "02_数据库表.md",
+    "api": "03_后端API.md"
+  },
+  "headings": {
+    "front": "一、前端页面",
+    "db": "二、数据库表",
+    "api": "三、后端 API（OpenAPI）"
+  },
+  "api": {
+    "tags": [
+      "Customers",
+      "Whitelist"
+    ],
+    "extraOps": [
+      "whitelistDepositSender"
+    ],
+    "tagNames": {
+      "Customers": "Customers · 客户",
+      "Whitelist": "Whitelist · 白名单",
+      "Deposits": "相关接口（Deposits）"
+    },
+    "general": "1.",
+    "detail": [],
+    "others": "4.",
+    "background": "5.",
+    "errors": "6."
+  },
+  "notes": {
+    "listCustomers": [
+      "客户列表。不带 status 时排除 DELETED。",
+      "客户页列表；白名单页客户筛选与新增表单的客户下拉；手工录入付款账户选择器的客户筛选；待确认抽屉的客户下拉"
+    ],
+    "customerCounts": [
+      "各状态客户数量，只按搜索词统计。",
+      "客户页状态标签上的数量"
+    ],
+    "customerLedgerDefaults": [
+      "新建客户表单可预填的内容：我方机构（Provider）。",
+      "新建客户表单的 Provider 预填"
+    ],
+    "customerLedgerAssets": [
+      "所有账本余额中出现过的币种，去重排序。",
+      "无（手工录入页已改为从所选白名单条目取资产）"
+    ],
+    "syncCustomersFromRooRoo": [
+      "从 RooRooEx 同步客户：账户不存在则新建，已存在（任何状态）则跳过。",
+      "客户页“同步 RooRoo 客户”按钮"
+    ],
+    "refreshCustomerBalances": [
+      "从 RooRooEx 刷新客户余额，整体替换已存余额。",
+      "客户页“刷新余额”按钮"
+    ],
+    "createCustomer": [
+      "新建客户（状态 ACTIVE）。审批模式下只提交申请，返回 202。",
+      "新建客户抽屉“保存 / 提交审批”"
+    ],
+    "updateCustomer": [
+      "修改客户或变更状态。只含 status 且非 ACTIVE（暂停、关闭）时立即生效；其余按审批模式处理。关闭时同事务停用其白名单。",
+      "修改客户抽屉保存；抽屉底部的暂停 / 关闭 / 重新启用 / 重新开启"
+    ],
+    "listWhitelist": [
+      "白名单条目列表，账号地址完整返回。",
+      "白名单页列表；手工录入付款账户选择器"
+    ],
+    "whitelistCounts": [
+      "按类型统计条目数量。",
+      "白名单页类型标签上的数量"
+    ],
+    "whitelistFacets": [
+      "启用条目的币种、网络、机构代码去重值。",
+      "手工录入付款账户选择器的筛选下拉"
+    ],
+    "checkWhitelistAccount": [
+      "查询账户被哪些其他客户启用。",
+      "白名单页新增条目：提交前自动调用，有结果时弹出共用确认面板"
+    ],
+    "createWhitelistEntry": [
+      "新增白名单条目，每个资产一条；账户被其他客户使用时需 sharedAccountReason。",
+      "新增条目抽屉“保存 / 提交审批”"
+    ],
+    "listWhitelistAssets": [
+      "该客户同一账户的全部资产条目（启用与停用）。",
+      "修改抽屉“该账户的资产”区"
+    ],
+    "addWhitelistAssets": [
+      "为已有账户添加资产，每个资产一条。",
+      "修改抽屉“该账户的资产”区的“添加资产”"
+    ],
+    "updateWhitelistEntry": [
+      "修改名称、备注、状态。只含 status=DISABLED 时立即生效；其余按审批模式处理。",
+      "修改抽屉保存；“停用 / 启用条目”；资产区“移除”"
+    ],
+    "whitelistDepositSender": [
+      "把未匹配入金的发送方加入客户白名单（创建条目，资产为入金币种）。",
+      "待确认抽屉“确认加入白名单”"
+    ]
+  }
+}

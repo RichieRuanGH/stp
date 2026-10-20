@@ -1,0 +1,79 @@
+{
+  "files": {
+    "front": "01_前端页面.md",
+    "db": "02_数据库表.md",
+    "api": "03_后端API.md"
+  },
+  "headings": {
+    "front": "一、前端页面",
+    "db": "二、数据库表",
+    "api": "三、后端 API（OpenAPI）"
+  },
+  "api": {
+    "tags": [
+      "Approvals"
+    ],
+    "extraOps": [
+      "listApprovalPolicy",
+      "setApprovalMode",
+      "getSecurityPolicy",
+      "updateSecurityPolicy"
+    ],
+    "tagNames": {
+      "Approvals": "Approvals · 审批队列",
+      "Access policy": "Access policy · 审批设置与安全策略"
+    },
+    "general": "1.",
+    "detail": [
+      "3.",
+      "4.",
+      "5.",
+      "6."
+    ],
+    "others": "7.",
+    "background": "8.",
+    "errors": "9."
+  },
+  "notes": {
+    "listApprovals": [
+      "申请列表：待审批在前，其次按提出时间倒序；返回当前用户能否处理、能否撤回。",
+      "审批队列页列表与详情抽屉"
+    ],
+    "approvalCounts": [
+      "等待当前用户处理的申请数量。",
+      "菜单“Approvals”上的数量徽标（每 60 秒刷新）"
+    ],
+    "approvalsRequired": [
+      "各审批类型当前是否为双人审批。",
+      "客户、白名单、手工录入、待确认、用户等表单：决定是否显示原因框与“提交审批”"
+    ],
+    "approveRequest": [
+      "批准并在同一事务内执行变更；新建用户、重置密码时返回一次性密码。",
+      "详情抽屉“批准并执行变更”；一次性密码面板"
+    ],
+    "rejectRequest": [
+      "拒绝，意见必填，不执行变更。",
+      "详情抽屉“拒绝”"
+    ],
+    "cancelRequest": [
+      "提出人撤回自己的待审批申请。",
+      "详情抽屉“撤回这条请求”"
+    ],
+    "listApprovalPolicy": [
+      "各审批类型的名称、说明、当前模式、是否固定。",
+      "Access policy 页 Approval Setting"
+    ],
+    "setApprovalMode": [
+      "修改某审批类型的模式，立即生效并写审计。",
+      "Approval Setting 的“Switch to …”按钮"
+    ],
+    "getSecurityPolicy": [
+      "读取安全策略；与审批相关的字段是 approvalExpiryHours。",
+      "Access policy 页安全策略表单"
+    ],
+    "updateSecurityPolicy": [
+      "修改安全策略；与审批相关的字段是 approvalExpiryHours（1–168 或 null）。",
+      "安全策略表单“保存”"
+    ]
+  }
+}

@@ -1,0 +1,366 @@
+/*
+ * What the console needs BEYOND the prototype. prototype.css is a verbatim copy and is never
+ * edited; every addition lives here, so it is obvious which styling was approved and which
+ * was added.
+ *
+ * Each rule says why it exists.
+ */
+
+/* The prototype runs inside an artifact frame that resets the body margin. Served directly,
+   the browser's 8px default margin breaks the full-height grid. */
+body {
+  margin: 0;
+}
+
+/*
+ * The shell is bounded by the viewport, so the rail and the main area scroll separately.
+ *
+ * prototype.css already intends this: `.navscroll` (:171) and `.main` (:456) both carry
+ * `overflow: auto`, and `.app` is `height: 100%` (:139) against `html, body { height: 100% }`
+ * (:104). In the prototype that works because `.app` is a direct child of body. Here React
+ * mounts into `#root`, which has no height of its own, so the percentage resolves against an
+ * auto-height parent and becomes `auto`: `.app` grows to its content, nothing ever overflows,
+ * and the two `overflow: auto` rules have no effect — the whole document scrolls instead, which
+ * drags the navigation up with the page.
+ *
+ * Bounding `.app` directly rather than restoring the percentage chain through `#root`: it is one
+ * rule instead of two, it does not depend on a wrapper the prototype never had, and `dvh` tracks
+ * mobile browser chrome where `vh` does not. Below 900px the rail becomes a fixed drawer
+ * (prototype.css :2284), which is already independent of this.
+ */
+.app {
+  height: 100dvh;
+}
+
+/*
+ * The rail's scrollbar is out of the way until the pointer is over the rail.
+ *
+ * The gutter is reserved at all times and only the thumb appears and disappears, so nothing in
+ * the navigation shifts sideways on hover — a menu whose items move as you reach for them is
+ * worse than a visible scrollbar. `scrollbar-width: thin` covers Firefox, the `::-webkit-`
+ * rules cover Chrome and Safari, and neither touches scrolling itself: the wheel, the keyboard
+ * and the trackpad work the same whether the thumb is painted or not.
+ */
+.navscroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.navscroll:hover,
+.navscroll:focus-within {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.navscroll::-webkit-scrollbar {
+  width: 8px;
+}
+.navscroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.navscroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+.navscroll:hover::-webkit-scrollbar-thumb,
+.navscroll:focus-within::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  background-clip: padding-box;
+}
+
+/* A frozen field (whitelist entry type / account format on edit). It must look like the
+   prototype's read-only control (.fg input[readonly], prototype :261) but must NOT be a form
+   control — CLAUDE.md: frozen fields are never offered as edits. */
+.frozenval {
+  border: 1px solid var(--line);
+  background: var(--sunk);
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 13.5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A form that lives on a page rather than inside the side panel (manual entry). The
+   prototype's .form (:252) assumes the panel's padding. */
+.formcard {
+  padding: 18px 20px 20px;
+  max-width: 720px;
+}
+
+/* Login and system chooser: not in the prototype. Built only from prototype tokens and
+   classes (.board, .form, .fg, .btn, .lang, the brand mark). */
+.entry-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+.entry-card {
+  width: min(380px, 100%);
+  padding: 22px 22px 20px;
+}
+.entry-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.entry-brand b {
+  font-size: 16px;
+  font-weight: 600;
+  display: block;
+}
+.entry-brand small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.entry-wide {
+  width: min(860px, 100%);
+  display: grid;
+  gap: 18px;
+}
+.choose-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.choose-card {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 20px;
+  text-decoration: none;
+  color: inherit;
+}
+.choose-card:hover {
+  border-color: var(--accent);
+}
+.choose-card.primary {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.choose-card strong {
+  font-size: 16px;
+}
+.choose-card .tagline {
+  font-size: 11.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* A filter <select> sizes to its longest option. In the prototype every select is full of
+   example data; here, with no data yet, a select holding only "All" collapses until its
+   arrow crowds the text. */
+.field select {
+  min-width: 96px;
+}
+
+/*
+ * The fold-open balances under a customer row (CustomersPage).
+ * `.expander` is a text button in the customer cell; `tr.subrow` is the panel row beneath, which
+ * must not look clickable like the row above it, and holds a compact table of its own.
+ */
+.expander {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--signal);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.expander:hover {
+  background: var(--sunk);
+}
+.expander:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 1px;
+}
+tbody tr.subrow,
+tbody tr.subrow:hover {
+  cursor: default;
+  background: var(--sunk);
+}
+tr.subrow > td {
+  padding: 8px 24px 16px 24px;
+  white-space: normal;
+}
+table.balances {
+  width: 100%;
+  min-width: 0;
+  font-size: 13.5px;
+}
+table.balances th {
+  position: static;
+  background: none;
+  padding: 8px 24px;
+}
+table.balances td {
+  padding: 10px 24px;
+}
+/* Currency is what a row is found by, so it is the one bold column. */
+table.balances td:first-child {
+  font-weight: 700;
+}
+table.balances tbody tr,
+table.balances tbody tr:hover {
+  cursor: default;
+  background: none;
+}
+
+/* The signed-in user in the top bar is a label, not a control: no pointer, no hover. */
+.who.static,
+.who.static:hover {
+  cursor: default;
+  background: none;
+}
+
+/*
+ * The whitelist picker on Manual entry. Its filters and its choice used to be the same row of
+ * identical boxes, so nobody could tell what narrows the list from what sets the account.
+ * Filters: a tinted, dashed panel with small captions. Choice: a framed, larger select under a
+ * heading of its own.
+ */
+.picker {
+  display: grid;
+  gap: 12px;
+}
+.pickhead {
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.pickhead.strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+.pickfilters {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--sunk);
+}
+.pickrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pickf {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 9rem;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.pickf.grow {
+  flex: 2 1 14rem;
+}
+.pickf input,
+.pickf select {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  background: var(--surface);
+}
+.pickchoice {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.pickchoice select {
+  padding: 9px 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/*
+ * Buttons that could not be told apart.
+ *
+ * The prototype's plain `.btn` is a white box on a white panel, so "Cancel" and "Mark failed"
+ * looked like the same button. Every button now has the same size, a visible edge and a small
+ * shadow; the plain one is tinted grey, and what a button DOES is told by colour:
+ *   .btn            neutral (grey)    back, cancel, check again, save
+ *   .btn.primary    blue              the action to take
+ *   .btn.warnb      amber             careful
+ *   .btn.dangerb    red               final or destructive (mark failed, close)
+ */
+.btn {
+  justify-content: center;
+  min-height: 34px;
+  padding: 6px 16px;
+  font-weight: 500;
+  background: var(--sunk);
+  border-color: color-mix(in srgb, var(--fg) 28%, var(--line));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+  transition:
+    box-shadow 0.12s,
+    transform 0.12s,
+    filter 0.12s;
+}
+.btn:hover:not(:disabled) {
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.2);
+  transform: translateY(-1px);
+}
+.btn:active:not(:disabled) {
+  box-shadow: 0 0 1px rgb(0 0 0 / 0.2);
+  transform: none;
+}
+.btn.primary,
+.btn.dangerb {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.btn.warnb {
+  background: color-mix(in srgb, var(--wait) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--wait) 60%, var(--line));
+  color: color-mix(in srgb, var(--wait) 85%, var(--fg));
+}
+.btn.dangerb {
+  font-weight: 600;
+}
+.btn:disabled {
+  box-shadow: none;
+  transform: none;
+}
+
+/*
+ * Buttons keep their own size.
+ *
+ * A panel's `.form` is a grid, and a button that is a direct child of a grid stretches across it,
+ * so "Cancel" came out far wider than the "Mark failed" beside it. Buttons that sit alone start
+ * at the edge and keep their natural width; buttons that sit side by side share one row
+ * (`.btnrow`) and one minimum width, so a pair is always the same size.
+ */
+.form > .btn,
+.form > .fg > .btn,
+.sec > .btn,
+.formcard > .btn {
+  justify-self: start;
+}
+.btnrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btnrow .btn {
+  flex: 0 0 auto;
+  min-width: 140px;
+}

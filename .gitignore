@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# local secrets and OS files
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log

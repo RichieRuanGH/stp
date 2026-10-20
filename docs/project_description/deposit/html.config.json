@@ -1,0 +1,91 @@
+{
+  "files": {
+    "front": "01_业务逻辑与前端页面.md",
+    "db": "02_数据库表.md",
+    "api": "03_后端API.md"
+  },
+  "headings": {
+    "front": "一、业务逻辑与前端页面",
+    "db": "二、数据库表",
+    "api": "三、后端 API（OpenAPI）"
+  },
+  "api": {
+    "tags": [
+      "Deposits"
+    ],
+    "extraOps": [
+      "newRooRooExternalTransactionId"
+    ],
+    "tagNames": {
+      "Deposits": "Deposits · 入金",
+      "RooRooEx": "相关接口（RooRooEx）"
+    },
+    "general": "1.",
+    "detail": [
+      "3.",
+      "4.",
+      "5."
+    ],
+    "others": "7.",
+    "background": "6.",
+    "errors": "8."
+  },
+  "notes": {
+    "createManualDeposit": [
+      "手工录入入金：保存原始报文、转换、写入入金（NEW）并立即触发匹配与入账。审批模式下只提交申请，返回 202。",
+      "手工录入页“保存 / 提交审批”"
+    ],
+    "newRooRooExternalTransactionId": [
+      "向 RooRooEx 申请新的外部交易号，不保存任何数据。",
+      "手工录入页“生成 ID”（来源选 EventID）"
+    ],
+    "listDeposits": [
+      "入金列表，按接收时间倒序，可按状态、原因、渠道、类型、关键字筛选。",
+      "入金交易页列表"
+    ],
+    "listWaitingConfirm": [
+      "待确认队列：状态固定 WAITING_CONFIRM，按接收时间倒序。",
+      "待确认页列表"
+    ],
+    "depositCounts": [
+      "各状态数量与待确认各原因数量，不带筛选。",
+      "入金交易页流程条；待确认页原因标签数量"
+    ],
+    "depositHistory": [
+      "入金的处理历史：状态变化、RooRooEx 调用、审批，按时间正序。",
+      "入金详情抽屉“处理历史”"
+    ],
+    "depositResolution": [
+      "待确认入金的原因与可处理内容：候选客户、RooRooEx 失败类型与答复。",
+      "待确认处理抽屉"
+    ],
+    "rematchDeposit": [
+      "重新匹配客户；匹配到多个客户时可指定其一。",
+      "抽屉“重试”“以该客户重试”"
+    ],
+    "depositSender": [
+      "未匹配入金的发送方完整信息，并写敏感信息查看审计。",
+      "抽屉“把该付款方加入白名单”"
+    ],
+    "whitelistDepositSender": [
+      "把未匹配入金的发送方加入客户白名单。",
+      "抽屉“确认加入白名单”"
+    ],
+    "editWaitingDeposit": [
+      "修改确认未入账的入金的资产或金额，必须填原因。",
+      "抽屉“资产与金额”表单"
+    ],
+    "retryDepositCredit": [
+      "重试 RooRooEx 入账；结果未知时须选择再次发送（沿用同一外部交易号）。",
+      "抽屉“重试”“再次发送”"
+    ],
+    "confirmDepositCredited": [
+      "确认 Integral 已入账：不发送请求，写人工配对并转 DONE；审批模式只提交申请。",
+      "抽屉“确认已入账”"
+    ],
+    "markDepositFailed": [
+      "关闭入金，不入账，原因必填；已入账的不可标记失败。",
+      "抽屉“标记失败”"
+    ]
+  }
+}

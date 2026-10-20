@@ -1,0 +1,3 @@
+/* The approved prototype stylesheet, verbatim, then the documented additions. */
+@import './prototype.css';
+@import './extras.css';

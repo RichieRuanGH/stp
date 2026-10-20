@@ -1,0 +1,1716 @@
+{
+  "info": {
+    "_postman_id": "d5da7a92-84f2-41c7-bc53-a0fadb181050",
+    "name": "Rooroo-Integral UAT AutoCredit",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "54610614",
+    "_collection_link": "https://go.postman.co/collection/54610614-d5da7a92-84f2-41c7-bc53-a0fadb181050?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "//Put verificationToken into collection variable",
+              "pm.collectionVariables.set(\"verificationToken\", pm.response.json().verificationToken);",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text",
+            "disabled": true
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"user\": \"{{user}}\",\n  \"pass\": \"{{pass}}\",\n  \"org\": \"{{org}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{integralUatUrl}}/admin/sso/login/token/mfa\n",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "admin",
+            "sso",
+            "login",
+            "token",
+            "mfa\n"
+          ]
+        }
+      },
+      "response": [
+        {
+          "name": "login",
+          "originalRequest": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "disabled": true
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user\": \"{{user}}\",\n  \"pass\": \"{{pass}}\",\n  \"org\": \"{{org}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{integralUatUrl}}/admin/sso/login/token/mfa\n",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "admin",
+                "sso",
+                "login",
+                "token",
+                "mfa\n"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 03:00:40 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "set-cookie",
+              "value": "OA-ADMIN2-fxi-SESSIONID=C1305A7972D4F2C69389B44661DC77FD; Path=/fxi/; HttpOnly; Secure"
+            },
+            {
+              "key": "set-cookie",
+              "value": "sso_sticky_session_adminserver=oa-admin2; path=/"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49b18698803c979-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"OK\",\n  \"errorCode\": \"INFO_2FA_CODE_REQUIRED\",\n  \"responseTuples\": null,\n  \"expiryTime\": 1791860560644,\n  \"serverUTCTime\": 1791860440644,\n  \"verificationToken\": \"wemvK0xrzgXMZ0rFyDESMU_CiD3ut6UmwssdxF8sRDWMFAVg0kucYFw9PN_67r2sEqUHH3-hzqv1uvy0blec8g\",\n  \"passwordResetToken\": null\n}"
+        }
+      ]
+    },
+    {
+      "name": "login-2FA required",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "//Auto fill Authorization Token here\nconst token = pm.response.headers.get(\"Authorization\") || pm.response.headers.get(\"SSO_TOKEN\");\npm.collectionVariables.set(\"authToken\", token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"org\": \"{{org}}\",\n  \"otp\": \"544206\",\n  \"user\": \"{{user}}\",\n  \"verificationToken\": \"{{verificationToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{integralUatUrl}}/admin/sso/verify/token/MFAToken",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "admin",
+            "sso",
+            "verify",
+            "token",
+            "MFAToken"
+          ]
+        }
+      },
+      "response": [
+        {
+          "name": "login-2FA required",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"org\": \"{{org}}\",\n  \"otp\": \"544206\",\n  \"user\": \"{{user}}\",\n  \"verificationToken\": \"{{verificationToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{integralUatUrl}}/admin/sso/verify/token/MFAToken",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "admin",
+                "sso",
+                "verify",
+                "token",
+                "MFAToken"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 03:02:09 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "access-control-allow-headers",
+              "value": "Authorization"
+            },
+            {
+              "key": "authorization",
+              "value": "eyJhbGciOiJIUzUxMiJ9.eyJpc3MiOiJJbnRlZ3JhbCIsInN1YiI6IkJyb2tlclVzZXIxQElOVERJR0kxMSIsImlhdCI6MTc5MTg2MDUyOSwiZXhwIjoxNzkxODk2NTI5LCJvcmciOiJJTlRESUdJMTEiLCJucyI6IklOVERJR0kxMSIsInVzZXJzIjpbeyJ1IjoiQnJva2VyVXNlcjFASU5URElHSTExIiwicGVybSI6W1tdXSwicGVybWlzc2lvbnMiOm51bGwsIm9yaWdpbklkIjoiOTVjZGZiMWEgNmFmNyA0NTY4IGI5N2YgNzJmMDUwNjU5ZGU2IiwiYSI6dHJ1ZSwiZXh0ZXJuYWxBdXRoIjpmYWxzZX1dfQ.LafkocGiQnpceHDh69Wb26WhTDEqgdNUb8yaV5VOjlH3q5rxHOhQ0Anb9d54zWy4RR-oVlHWzYvU34oAGzRUGQ"
+            },
+            {
+              "key": "set-cookie",
+              "value": "LOGIN_TIME=1791860529260; Path=/; Secure; HttpOnly"
+            },
+            {
+              "key": "set-cookie",
+              "value": "orgServiceGroup=OA-MINT; Domain=uat.fxinside.net; Path=/; Secure; HttpOnly"
+            },
+            {
+              "key": "set-cookie",
+              "value": "orgServiceGroup=OA-MINT; Path=/; Secure; HttpOnly"
+            },
+            {
+              "key": "set-cookie",
+              "value": "orgServiceGroup=OA-MINT; Domain=uatadmin.fxinside.net; Path=/; Secure; HttpOnly"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49b1a934814177f-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"OK\",\n  \"errorCode\": null,\n  \"responseTuples\": null,\n  \"expiryTime\": 1791896529259,\n  \"serverUTCTime\": 1791860529260,\n  \"verificationToken\": null,\n  \"passwordResetToken\": null\n}"
+        }
+      ]
+    },
+    {
+      "name": "Get All Customers Balance",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{json_web_token_0wsl}}"
+          }
+        ],
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/v1/counterparties/balances",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "v1",
+            "counterparties",
+            "balances"
+          ]
+        },
+        "description": "有的金额是负数是因为这个是broker视角，这是正常的，如果是正的才是\n\n## 负数 = broker 欠客户钱（客户有存款/资产）\n\nROOROO 的 ETH 在这个接口里是 `-101.0`——意思是：**客户在 broker 这里存了 101 个 ETH，这笔钱从 broker 自己的账本看是一笔\"负债\"（liability）**，因为这是 broker 代客户保管、随时可能被取走的钱，不是 broker 自己的钱。客户存得越多，broker 欠客户的就越多，这个数字就越负。\n\n## 正数 = 客户欠 broker 钱（客户是透支/负债状态）\n\nGOAT3 的 USD 在这个接口里是 `+70000.0`，但客户自己的 UI 上看这笔钱其实是 **负的**（`-70,000`，透支状态）。站在 broker 账本视角，**客户欠 broker 钱，对 broker 来说反而是一笔\"应收账款\"（receivable/资产）**——这笔钱 broker 预期将来能收回来，所以记成正数。\n\n  \nbroker 视角的符号 = 站在 broker 自己的资产负债表上看这笔钱是\"资产\"还是\"负债\"\n\n负数 = 负债（broker 欠客户） = 客户手里实际有钱  \n\n正数 = 资产（客户欠 broker） = 客户实际是透支/负余额状态"
+      },
+      "response": [
+        {
+          "name": "Get All Customers Balance",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{json_web_token_0wsl}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{integralUatUrl}}/fxiapi/account/v1/counterparties/balances",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "fxiapi",
+                "account",
+                "v1",
+                "counterparties",
+                "balances"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 03:17:04 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "set-cookie",
+              "value": "OA-MINT-fxi-SESSIONID=C8D89A2CD1D8F23814AD010912533672; Path=/fxi/; HttpOnly; Secure"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49b30704a8187b0-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"currencyBalances\": [\n    {\n      \"provider\": null,\n      \"customerOrg\": \"ROOROO\",\n      \"customerAccount\": null,\n      \"balances\": [\n        {\n          \"currency\": \"CNY\",\n          \"balance\": -1,\n          \"holds\": 0,\n          \"available\": -1\n        },\n        {\n          \"currency\": \"ETH\",\n          \"balance\": -113.21111111,\n          \"holds\": 0,\n          \"available\": -113.21111111\n        },\n        {\n          \"currency\": \"USD\",\n          \"balance\": -304646.38,\n          \"holds\": 0,\n          \"available\": -304646.38\n        },\n        {\n          \"currency\": \"BTC\",\n          \"balance\": -0.14362857,\n          \"holds\": 0,\n          \"available\": -0.14362857\n        }\n      ]\n    },\n    {\n      \"provider\": null,\n      \"customerOrg\": \"CTCust11\",\n      \"customerAccount\": null,\n      \"balances\": [\n        {\n          \"currency\": \"USD\",\n          \"balance\": -98276.21,\n          \"holds\": 0,\n          \"available\": -98276.21\n        },\n        {\n          \"currency\": \"BTC\",\n          \"balance\": -0.02191791,\n          \"holds\": 0,\n          \"available\": -0.02191791\n        },\n        {\n          \"currency\": \"AUD\",\n          \"balance\": -7.67,\n          \"holds\": 0,\n          \"available\": -7.67\n        }\n      ]\n    },\n    {\n      \"provider\": null,\n      \"customerOrg\": \"GOAT3\",\n      \"customerAccount\": null,\n      \"balances\": [\n        {\n          \"currency\": \"USD\",\n          \"balance\": 70000,\n          \"holds\": 0,\n          \"available\": 70000\n        },\n        {\n          \"currency\": \"BTC\",\n          \"balance\": -1,\n          \"holds\": 0,\n          \"available\": -1\n        }\n      ]\n    },\n    {\n      \"provider\": null,\n      \"customerOrg\": \"UATTEST1\",\n      \"customerAccount\": null,\n      \"balances\": [\n        {\n          \"currency\": \"USD\",\n          \"balance\": -308767.78,\n          \"holds\": 0,\n          \"available\": -308767.78\n        },\n        {\n          \"currency\": \"BTC\",\n          \"balance\": -3,\n          \"holds\": 0,\n          \"available\": -3\n        }\n      ]\n    },\n    {\n      \"provider\": null,\n      \"customerOrg\": \"Entity_TEST03\",\n      \"customerAccount\": null,\n      \"balances\": [\n        {\n          \"currency\": \"SOL\",\n          \"balance\": -1000,\n          \"holds\": 0,\n          \"available\": -1000\n        },\n        {\n          \"currency\": \"AUD\",\n          \"balance\": -1000000,\n          \"holds\": 0,\n          \"available\": -1000000\n        }\n      ]\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Get Customer Balance (All Legal Entities)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{json_web_token_0wsl}}",
+            "type": "text",
+            "disabled": true
+          }
+        ],
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/v1/cptyOrgAccountCcyBalances?providerOrg={{org}}&cptyOrg=ROOROO",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "v1",
+            "cptyOrgAccountCcyBalances"
+          ],
+          "query": [
+            {
+              "key": "providerOrg",
+              "value": "{{org}}"
+            },
+            {
+              "key": "cptyOrg",
+              "value": "ROOROO"
+            }
+          ]
+        },
+        "description": "## 接口描述\n\nReturns balances for every legal entity under the specified customer organization for the given provider.\n\nRequires the `AccountBalancesView` permission.\n\n## 两个参数各自的 Description（填在 Params 表格里 Description 那一列）\n\n| Key | Description |\n| --- | --- |\n| `providerOrg` | Provider organization short name. Required. |\n| `cptyOrg` | Customer organization short name. Required. |\n\n**作用**：查询**某一个指定客户组织**下，**所有法人实体（Legal Entity）**的币种余额汇总。\n\n## 必填参数\n\n注意需要添加Authentication在header里面，这个Authentication 参数从Login成功之后的response header里面取\n\n| 参数 | 含义 | 你这里该填什么 |\n| --- | --- | --- |\n| `providerOrg` | 你这个 broker 自己的组织简称 | `INTDIGI11` |\n| `cptyOrg` | 你想查的那个客户组织简称 | `ROOROO`（或者 `GOAT3`/`UATTEST1` 等你列表里的其他客户） |\n\n## 典型请求\n\n```\nGET https://uat.fxinside.net/fxi/fxiapi/account/v1/cptyOrgAccountCcyBalances?providerOrg=INTDIGI11&cptyOrg=ROOROO\n\n ```\n\n## 典型返回结构\n\n```\n{\n  \"status\": \"OK\",\n  \"errorCode\": null,\n  \"ccyBalances\": [\n    {\n      \"provider\": \"INTDIGI11\",\n      \"cptyOrg\": \"ROOROO\",\n      \"cptyAccount\": \"ROOROO-LE1\",\n      \"balances\": [\n        { \"currency\": \"USD\", \"balance\": \"...\", \"holds\": \"...\", \"available\": \"...\" }\n      ]\n    }\n  ]\n}\n\n ```"
+      },
+      "response": [
+        {
+          "name": "Get Customer Balance (All Legal Entities)",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{json_web_token_0wsl}}",
+                "disabled": true
+              }
+            ],
+            "url": {
+              "raw": "{{integralUatUrl}}/fxiapi/account/v1/cptyOrgAccountCcyBalances?providerOrg={{org}}&cptyOrg=ROOROO",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "fxiapi",
+                "account",
+                "v1",
+                "cptyOrgAccountCcyBalances"
+              ],
+              "query": [
+                {
+                  "key": "providerOrg",
+                  "value": "{{org}}"
+                },
+                {
+                  "key": "cptyOrg",
+                  "value": "ROOROO"
+                }
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 03:22:58 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49b3906eb1d5946-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"OK\",\n  \"errorCode\": null,\n  \"responseTuples\": null,\n  \"ccyBalances\": [\n    {\n      \"provider\": \"INTDIGI11\",\n      \"cptyOrg\": \"ROOROO\",\n      \"cptyAccount\": \"ROOROO\",\n      \"balances\": [\n        {\n          \"currency\": \"USD\",\n          \"balance\": \"304,646.38\",\n          \"holds\": \"0.00\",\n          \"available\": \"304,646.38\"\n        },\n        {\n          \"currency\": \"BTC\",\n          \"balance\": \"0.14362857\",\n          \"holds\": \"0.00000000\",\n          \"available\": \"0.14362857\"\n        },\n        {\n          \"currency\": \"ETH\",\n          \"balance\": \"113.21111111\",\n          \"holds\": \"0.00000000\",\n          \"available\": \"113.21111111\"\n        },\n        {\n          \"currency\": \"CNY\",\n          \"balance\": \"1.00\",\n          \"holds\": \"0.00\",\n          \"available\": \"1.00\"\n        }\n      ]\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Get Legal Entity Balance",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "{{json_web_token_0wsl}}"
+          }
+        ],
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/v1/cptyAccountCcyBalances?providerOrg={{org}}&cptyOrg=CTCust11&cptyLe=CTCust11",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "v1",
+            "cptyAccountCcyBalances"
+          ],
+          "query": [
+            {
+              "key": "providerOrg",
+              "value": "{{org}}"
+            },
+            {
+              "key": "cptyOrg",
+              "value": "CTCust11"
+            },
+            {
+              "key": "cptyLe",
+              "value": "CTCust11"
+            }
+          ]
+        },
+        "description": "## Get balances for one customer legal entity\n\n查询**某一个客户组织下，某一个具体法人实体（Legal Entity）**的币种余额。这是粒度最细的余额查询接口，精确到单个账本。 该接口是从客户视角出发，正数：显示自己账户内的余额有多少， 负数：表示欠款金额为多少\n\n### 层级关系说明\n\n这套系统里，组织结构是这样分层的：\n\n```\nProvider（provider/broker，你们自己）\n  └── Customer（客户组织，比如 UATTEST1）\n        └── Legal Entity（法人实体，真正持有余额的账本；一个 Customer 下可以有多个）\n              └── User（登录用户账号，被关联到某个/某些 Legal Entity 上，用来操作该账本）\n\n ```\n\n- **Customer** 只是容器，本身不直接持有余额\n    \n- **Legal Entity** 才是真正记账、算余额的单位——一个 Legal Entity 对应一本独立的账\n    \n- **User** 是登录账号（操作员），不是账本本身，一个 User 可以关联多个 Legal Entity\n    \n\n### 参数\n\n| 参数 | 必填 | 说明 |\n| --- | --- | --- |\n| `providerOrg` | 是 | Provider（broker）组织简称 |\n| `cptyOrg` | 是 | 客户组织简称 |\n| `cptyLe` | 是 | 该客户下具体法人实体的简称（注意：这是\"账本\"的 ID，不是某个登录用户的 ID；在这套测试环境里，很多客户的法人实体 ID 刚好和客户组织名一样，比如 `UATTEST1`） |\n\n### 权限要求\n\n需要 `AccountBalancesView` 权限。\n\n### 示例请求\n\n```\nGET /account/v1/cptyAccountCcyBalances?providerOrg=INTDIGI11&cptyOrg=UATTEST1&cptyLe=UATTEST1\n\n ```\n\n### 示例返回\n\n```\n{\n  \"status\": \"OK\",\n  \"errorCode\": null,\n  \"ccyBalances\": [\n    {\n      \"provider\": \"INTDIGI11\",\n      \"cptyOrg\": \"UATTEST1\",\n      \"cptyAccount\": \"UATTEST1\",\n      \"balances\": [\n        { \"currency\": \"USD\", \"balance\": \"-308767.78\", \"holds\": \"0.00\", \"available\": \"-308767.78\" }\n      ]\n    }\n  ]\n}\n\n ```\n\n⚠️ 注意：这是 V1 风格接口，金额是**字符串**格式；且根据实测，这个接口返回的金额**符号跟客户自己视角相反**（broker 账本视角 vs 客户资产视角），使用时如果要还原成客户真实余额，需要把数值取反。"
+      },
+      "response": [
+        {
+          "name": "Get Legal Entity Balance",
+          "originalRequest": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{json_web_token_0wsl}}"
+              }
+            ],
+            "url": {
+              "raw": "{{integralUatUrl}}/fxiapi/account/v1/cptyAccountCcyBalances?providerOrg={{org}}&cptyOrg=CTCust11&cptyLe=CTCust11",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "fxiapi",
+                "account",
+                "v1",
+                "cptyAccountCcyBalances"
+              ],
+              "query": [
+                {
+                  "key": "providerOrg",
+                  "value": "{{org}}"
+                },
+                {
+                  "key": "cptyOrg",
+                  "value": "CTCust11"
+                },
+                {
+                  "key": "cptyLe",
+                  "value": "CTCust11"
+                }
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 04:13:27 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49b8305ef0ce5ec-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"OK\",\n  \"errorCode\": null,\n  \"responseTuples\": null,\n  \"ccyBalances\": [\n    {\n      \"provider\": \"INTDIGI11\",\n      \"cptyOrg\": \"CTCust11\",\n      \"cptyAccount\": \"CTCust11\",\n      \"balances\": [\n        {\n          \"currency\": \"USD\",\n          \"balance\": \"98,276.21\",\n          \"holds\": \"0.00\",\n          \"available\": \"98,276.21\"\n        },\n        {\n          \"currency\": \"AUD\",\n          \"balance\": \"7.67\",\n          \"holds\": \"0.00\",\n          \"available\": \"7.67\"\n        },\n        {\n          \"currency\": \"BTC\",\n          \"balance\": \"0.02191791\",\n          \"holds\": \"0.00000000\",\n          \"available\": \"0.02191791\"\n        }\n      ]\n    }\n  ]\n}"
+        }
+      ]
+    },
+    {
+      "name": "Get All Customers Balance (All Currencies, V1)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/v1/allCptyOrgAccountCcyBalances?providerOrg={{org}}",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "v1",
+            "allCptyOrgAccountCcyBalances"
+          ],
+          "query": [
+            {
+              "key": "providerOrg",
+              "value": "{{org}}",
+              "description": "Essential"
+            }
+          ]
+        },
+        "description": "老的接口不再使用"
+      },
+      "response": []
+    },
+    {
+      "name": "LP contract balance",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/v1/allCptyOrgContraAccountCcyBalances?org={{org}}",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "v1",
+            "allCptyOrgContraAccountCcyBalances"
+          ],
+          "query": [
+            {
+              "key": "org",
+              "value": "{{org}}"
+            }
+          ]
+        },
+        "description": "返回**关联的流动性提供商（liquidity-provider）contra 账户**的余额\n\n目前测试账户没有权限，暂时不使用"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Account Events (Deposit/Withdraw History)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/v1/accountEvents?providerOrg={{org}}&cptyOrg=UATTEST1&cptyLe=UATTEST1&currency=USD&fromDate&toDate",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "v1",
+            "accountEvents"
+          ],
+          "query": [
+            {
+              "key": "providerOrg",
+              "value": "{{org}}"
+            },
+            {
+              "key": "cptyOrg",
+              "value": "UATTEST1"
+            },
+            {
+              "key": "cptyLe",
+              "value": "UATTEST1"
+            },
+            {
+              "key": "currency",
+              "value": "USD"
+            },
+            {
+              "key": "fromDate",
+              "value": null
+            },
+            {
+              "key": "toDate",
+              "value": null
+            },
+            {
+              "key": "skipCount",
+              "value": null,
+              "type": "text",
+              "disabled": true
+            },
+            {
+              "key": "limit",
+              "value": null,
+              "type": "text",
+              "disabled": true
+            }
+          ]
+        },
+        "description": "**作用**：返回某个客户法人实体、某个币种的**存款/取款历史记录**（分页），交易记录不包含在内。\n\n当前使用的UAT账户无权限\n\n**作用**：返回某个客户法人实体、某个币种的**存款/取款历史记录**（分页），交易记录不包含在内。\n\n**Method/Path**：\n\n```\nGET /account/v1/accountEvents\n\n ```\n\n**参数**：\n\n| 参数 | 必填 | 说明 |\n| --- | --- | --- |\n| `providerOrg` | 是 | Provider 组织简称，`INTDIGI11` |\n| `cptyOrg` | 是 | 客户组织简称，比如 `UATTEST1` |\n| `cptyLe` | 是 | 法人实体简称，比如 `UATTEST1` |\n| `currency` | 是 | 币种，比如 `USD` |\n| `fromDate` | 否 | 起始日期，格式 `yyyy-MM-dd` |\n| `toDate` | 否 | 结束日期，格式 `yyyy-MM-dd` |\n| `skipCount` | 否 | 分页偏移量，默认 0 |\n| `limit` | 否 | 每页条数，1-1000，默认 100 |"
+      },
+      "response": []
+    },
+    {
+      "name": "Generate External Transaction ID",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/getNewExternalTxId",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "getNewExternalTxId"
+          ]
+        },
+        "description": "**作用**：返回一个唯一的 ID（纯文本，不是 JSON），用作后续存款/取款接口里的 `externalTransactionId`。\n\n这个返回的不是 JSON 格式，是一段纯文本字符串。Postman 的 Body 预览如果默认按 JSON 解析，可能会显示报错或者格式不对，记得把 Headers 里的 Accept 改成 text/plain，或者直接看 Body 的 Raw/Text 视图。  \nintegral文档的\"推荐流程\"是：存款/取款之前先调这个接口拿到一个新的唯一值，再把它填进 depositAmount/withdrawAmount 的 externalTransactionId 字段里，避免你自己手动编号字符串导致意外重复。  \n这个可以配合之前建的那套\"自动存变量\"的脚本思路：调完这个接口，可以写一句 Post-response 脚本自动把返回值存进一个 externalTransactionId 变量，后面存款/取款请求直接引用 {{externalTransactionId}}，不用手动复制粘贴。"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Own Account Balances (Session-derived)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/v1/getBalances?currency=USD",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "v1",
+            "getBalances"
+          ],
+          "query": [
+            {
+              "key": "currency",
+              "value": "USD"
+            }
+          ]
+        },
+        "description": "这个接口本质是给**客户自己登录后查自己余额**用的，不是给broker 管理员角色设计的，测出来报错或者空是正常现象，不代表接口坏了。 不需要使用客户的接口\n\n**参数**：\n\n| 参数 | 必填 | 说明 |\n| --- | --- | --- |\n| `currency` | optional | 要查询的 ISO 币种代码，比如 `USD` |"
+      },
+      "response": []
+    },
+    {
+      "name": "Subscribe to Balance Updates",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"customerLEs\": [\"CUSTOMER1-LE1\", \"CUSTOMER1-LE2\"] }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/accountBalances/v1/subscribe",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "accountBalances",
+            "v1",
+            "subscribe"
+          ],
+          "query": [
+            {
+              "key": "customerLEs",
+              "value": "",
+              "disabled": true
+            }
+          ]
+        },
+        "description": "文档没有说这个\"余额更新通知\"具体通过什么渠道推送给你（WebSocket？长轮询？），这也是之前提醒\"Postman 这种一次性请求测不出真正推送效果\"的原因——文档对这部分语焉不详，只告诉你怎么\"注册\"，没告诉你注册完之后去哪接收通知，之后有需要的话可以跟Integral确认\n\n无渠道确认，暂不使用"
+      },
+      "response": []
+    },
+    {
+      "name": "Ubsubscribe to Balance Updates",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"customerLEs\": [\"CUSTOMER1-LE1\", \"CUSTOMER1-LE2\"] }",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/accountBalances/v1/unsubscribe",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "accountBalances",
+            "v1",
+            "unsubscribe"
+          ]
+        },
+        "description": "取消订阅  \n文档没有说这个\"余额更新通知\"具体通过什么渠道推送给你（WebSocket？长轮询？），这也是之前提醒\"Postman 这种一次性请求测不出真正推送效果\"的原因——文档对这部分语焉不详，只告诉你怎么\"注册\"，没告诉你注册完之后去哪接收通知，之后有需要的话可以跟Integral确认\n\n无渠道确认，暂不使用"
+      },
+      "response": []
+    },
+    {
+      "name": "Deposit amount",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// 1. 获取 Collection/Environment 变量并拼接 URL\nconst baseUrl = (pm.variables.get(\"integralUatUrl\") || \"\").replace(/\\/+$/, \"\");\nconst fullUrl = baseUrl + \"/fxiapi/account/getNewExternalTxId\";\nconst authToken = pm.variables.get(\"authToken\");\n\nconsole.log(\"子接口请求地址:\", fullUrl);\nconsole.log(\"读取到的 AuthToken:\", authToken ? \"已获取\" : \"⚠️ 未获取到(为空)\");\n\n// 2. 构造并发送请求\nconst getTxIdRequest = {\n    url: fullUrl,\n    method: 'GET',\n    header: {\n        'Accept': '*/*',\n        'Authorization': authToken,\n        'Cookie': pm.variables.get(\"Cookie\") || \"\"\n    }\n};\n\npm.sendRequest(getTxIdRequest, (err, response) => {\n    if (err) return console.error(\"❌ 请求发送失败:\", err);\n\n    if (response.code === 200) {\n        const res = response.json();\n        // 自动提取 ID 并存入临时变量\n        const externalTxId = res.externalTxId || res.txId || res.data || res;\n        \n        pm.variables.set(\"externalTxId\", externalTxId);\n        console.log(\"✅ 成功获取并保存 ExternalTxId:\", externalTxId);\n    } else {\n        console.error(\"⚠️ 接口返回异常，状态码:\", response.code, response.text());\n    }\n});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"provider\": \"{{org}}\",\n    \"cptyOrg\": \"ROOROO\",\n    \"cptyAccount\": \"ROOROO\",\n    \"ccy\": \"ETH\",\n    \"amount\": \"1.33\",\n    \"pword\": \"{{pass}}\",\n    \"otp\": \"893727\",\n    \"notes\": \"Test deposit\",\n    \"ticket\": \"InternalTrackCode\",\n    \"externalTransactionId\": \"{{externalTxId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/depositAmount",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "depositAmount"
+          ],
+          "query": [
+            {
+              "key": "provider",
+              "value": "{{org}}",
+              "disabled": true
+            },
+            {
+              "key": "cptyOrg",
+              "value": "ROOROO",
+              "disabled": true
+            },
+            {
+              "key": "cptyAccount",
+              "value": "ROOROO",
+              "disabled": true
+            },
+            {
+              "key": "ccy",
+              "value": "ETH",
+              "disabled": true
+            },
+            {
+              "key": "amount",
+              "value": "3.28",
+              "disabled": true
+            },
+            {
+              "key": "pword",
+              "value": "{{pass}}",
+              "disabled": true
+            },
+            {
+              "key": "otp",
+              "value": "3534496242",
+              "disabled": true
+            },
+            {
+              "key": "notes",
+              "value": "Test deposit",
+              "disabled": true
+            },
+            {
+              "key": "ticket",
+              "value": "InternalTrackCode",
+              "disabled": true
+            },
+            {
+              "key": "externalTransactionId",
+              "value": "",
+              "disabled": true
+            }
+          ]
+        },
+        "description": "**【前置依赖与入参说明】**  \n在发起 **Deposit（充值）** 或 **Withdrawal（提现）** 接口请求时，请求参数中**必须包含** **`externalTxId`** **字段**（非空）。\n\n- **生成方式**：该字段支持自定义传入任意符合格式的字符串（或通过调用 `GET /fxiapi/account/getNewExternalTxId` 动态获取唯一 ID）。\n    \n\n**【特别注意：ID 响应机制】**  \n本接口响应体（Response）中返回的 `transactionId` **与请求时传入的** **`externalTxId`** **不一致**：\n\n- **两者的关系**：响应中的 `transactionId` 为服务端系统自动生成的递增唯一标识，其数值固定为 `externalTxId + 1`（即比传入的 `externalTxId` 大 1）。\n    \n- **开发提示**：在编写前端校验、自动化测试断言或数据库落库逻辑时，请务必注意此细节，不要将 `transactionId` 与传入的 `externalTxId` 强行做等值比对。"
+      },
+      "response": [
+        {
+          "name": "Deposit amount",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"provider\": \"{{org}}\",\n    \"cptyOrg\": \"ROOROO\",\n    \"cptyAccount\": \"ROOROO\",\n    \"ccy\": \"ETH\",\n    \"amount\": \"1.33\",\n    \"pword\": \"{{pass}}\",\n    \"otp\": \"893727\",\n    \"notes\": \"Test deposit\",\n    \"ticket\": \"InternalTrackCode\",\n    \"externalTransactionId\": \"{{externalTxId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{integralUatUrl}}/fxiapi/account/depositAmount",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "fxiapi",
+                "account",
+                "depositAmount"
+              ],
+              "query": [
+                {
+                  "key": "provider",
+                  "value": "{{org}}",
+                  "disabled": true
+                },
+                {
+                  "key": "cptyOrg",
+                  "value": "ROOROO",
+                  "disabled": true
+                },
+                {
+                  "key": "cptyAccount",
+                  "value": "ROOROO",
+                  "disabled": true
+                },
+                {
+                  "key": "ccy",
+                  "value": "ETH",
+                  "disabled": true
+                },
+                {
+                  "key": "amount",
+                  "value": "3.28",
+                  "disabled": true
+                },
+                {
+                  "key": "pword",
+                  "value": "{{pass}}",
+                  "disabled": true
+                },
+                {
+                  "key": "otp",
+                  "value": "3534496242",
+                  "disabled": true
+                },
+                {
+                  "key": "notes",
+                  "value": "Test deposit",
+                  "disabled": true
+                },
+                {
+                  "key": "ticket",
+                  "value": "InternalTrackCode",
+                  "disabled": true
+                },
+                {
+                  "key": "externalTransactionId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 04:50:13 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49bb8e46e2a06e1-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"OK\",\n  \"errorCode\": null,\n  \"responseTuples\": null,\n  \"ccy\": \"ETH\",\n  \"balance\": \"115.87111111\",\n  \"available\": \"115.87111111\",\n  \"transactionId\": \"3544734005\"\n}"
+        },
+        {
+          "name": "Deposit amount",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"provider\": \"{{org}}\",\n    \"cptyOrg\": \"ROOROO\",\n    \"cptyAccount\": \"ROOROO\",\n    \"ccy\": \"ETH\",\n    \"amount\": \"1.33\",\n    \"pword\": \"{{pass}}\",\n    \"otp\": \"893727\",\n    \"notes\": \"Test deposit\",\n    \"ticket\": \"InternalTrackCode\",\n    \"externalTransactionId\": \"{{externalTxId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{integralUatUrl}}/fxiapi/account/depositAmount",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "fxiapi",
+                "account",
+                "depositAmount"
+              ],
+              "query": [
+                {
+                  "key": "provider",
+                  "value": "{{org}}",
+                  "disabled": true
+                },
+                {
+                  "key": "cptyOrg",
+                  "value": "ROOROO",
+                  "disabled": true
+                },
+                {
+                  "key": "cptyAccount",
+                  "value": "ROOROO",
+                  "disabled": true
+                },
+                {
+                  "key": "ccy",
+                  "value": "ETH",
+                  "disabled": true
+                },
+                {
+                  "key": "amount",
+                  "value": "3.28",
+                  "disabled": true
+                },
+                {
+                  "key": "pword",
+                  "value": "{{pass}}",
+                  "disabled": true
+                },
+                {
+                  "key": "otp",
+                  "value": "3534496242",
+                  "disabled": true
+                },
+                {
+                  "key": "notes",
+                  "value": "Test deposit",
+                  "disabled": true
+                },
+                {
+                  "key": "ticket",
+                  "value": "InternalTrackCode",
+                  "disabled": true
+                },
+                {
+                  "key": "externalTransactionId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 05:34:12 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49bf94dd919202e-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"ERROR\",\n  \"errorCode\": \"Account.ValidationError.Invalid.User.Credentials\",\n  \"responseTuples\": null,\n  \"ccy\": null,\n  \"balance\": null,\n  \"available\": null,\n  \"transactionId\": null\n}"
+        }
+      ]
+    },
+    {
+      "name": "Withdraw amount",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              ""
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// 1. 获取 Collection/Environment 变量并拼接 URL\nconst baseUrl = (pm.variables.get(\"integralUatUrl\") || \"\").replace(/\\/+$/, \"\");\nconst fullUrl = baseUrl + \"/fxiapi/account/getNewExternalTxId\";\nconst authToken = pm.variables.get(\"authToken\");\n\nconsole.log(\"子接口请求地址:\", fullUrl);\nconsole.log(\"读取到的 AuthToken:\", authToken ? \"已获取\" : \"⚠️ 未获取到(为空)\");\n\n// 2. 构造并发送请求\nconst getTxIdRequest = {\n    url: fullUrl,\n    method: 'GET',\n    header: {\n        'Accept': '*/*',\n        'Authorization': authToken,\n        'Cookie': pm.variables.get(\"Cookie\") || \"\"\n    }\n};\n\npm.sendRequest(getTxIdRequest, (err, response) => {\n    if (err) return console.error(\"❌ 请求发送失败:\", err);\n\n    if (response.code === 200) {\n        const res = response.json();\n        // 自动提取 ID 并存入临时变量\n        const externalTxId = res.externalTxId || res.txId || res.data || res;\n        \n        pm.variables.set(\"externalTxId\", externalTxId);\n        console.log(\"✅ 成功获取并保存 ExternalTxId:\", externalTxId);\n    } else {\n        console.error(\"⚠️ 接口返回异常，状态码:\", response.code, response.text());\n    }\n});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"provider\": \"{{org}}\",\n  \"cptyOrg\": \"ROOROO\",\n  \"cptyAccount\": \"ROOROO\",\n  \"ccy\": \"ETH\",\n  \"amount\": \"0.14\",\n  \"pword\": \"{{pass}}\",\n  \"otp\": \"017848\",\n  \"notes\": \"Test withdraw\",\n  \"ticket\": \"InternalTrackCode\",\n  \"externalTransactionId\": \"SelfDefnedID\"\n}\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{integralUatUrl}}/fxiapi/account/withdrawAmount",
+          "host": [
+            "{{integralUatUrl}}"
+          ],
+          "path": [
+            "fxiapi",
+            "account",
+            "withdrawAmount"
+          ]
+        },
+        "description": "**【前置依赖与入参说明】**  \n在发起 **Deposit（充值）** 或 **Withdrawal（提现）** 接口请求时，请求参数中**必须包含** **`externalTxId`** **字段**（非空）。\n\n- **生成方式**：该字段支持自定义传入任意符合格式的字符串（或通过调用 `GET /fxiapi/account/getNewExternalTxId` 动态获取唯一 ID）。\n    \n\n**【特别注意：ID 响应机制】**  \n本接口响应体（Response）中返回的 `transactionId` **与请求时传入的** **`externalTxId`** **不一致**：\n\n- **两者的关系**：响应中的 `transactionId` 为服务端系统自动生成的递增唯一标识，其数值固定为 `externalTxId + 1`（即比传入的 `externalTxId` 大 1）。\n    \n- **开发提示**：在编写前端校验、自动化测试断言或数据库落库逻辑时，请务必注意此细节，不要将 `transactionId` 与传入的 `externalTxId` 强行做等值比对。"
+      },
+      "response": [
+        {
+          "name": "Withdraw amount",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"{{org}}\",\n  \"cptyOrg\": \"ROOROO\",\n  \"cptyAccount\": \"ROOROO\",\n  \"ccy\": \"ETH\",\n  \"amount\": \"0.14\",\n  \"pword\": \"{{pass}}\",\n  \"otp\": \"356722\",\n  \"notes\": \"Test withdraw\",\n  \"ticket\": \"InternalTrackCode\",\n  \"externalTransactionId\": \"SelfDefnedID2\"\n}\n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{integralUatUrl}}/fxiapi/account/withdrawAmount",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "fxiapi",
+                "account",
+                "withdrawAmount"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 05:33:07 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49bf7b86e345e2d-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"OK\",\n  \"errorCode\": null,\n  \"responseTuples\": null,\n  \"ccy\": \"ETH\",\n  \"balance\": \"112.35111111\",\n  \"available\": \"112.35111111\",\n  \"transactionId\": \"3544738196\"\n}"
+        },
+        {
+          "name": "Withdraw amount",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"{{org}}\",\n  \"cptyOrg\": \"ROOROO\",\n  \"cptyAccount\": \"ROOROO\",\n  \"ccy\": \"ETH\",\n  \"amount\": \"0.14\",\n  \"pword\": \"{{pass}}\",\n  \"otp\": \"356722\",\n  \"notes\": \"Test withdraw\",\n  \"ticket\": \"InternalTrackCode\",\n  \"externalTransactionId\": \"SelfDefnedID2\"\n}\n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{integralUatUrl}}/fxiapi/account/withdrawAmount",
+              "host": [
+                "{{integralUatUrl}}"
+              ],
+              "path": [
+                "fxiapi",
+                "account",
+                "withdrawAmount"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [
+            {
+              "key": "date",
+              "value": "Tue, 13 Oct 2026 05:33:50 GMT"
+            },
+            {
+              "key": "content-type",
+              "value": "application/json;charset=UTF-8"
+            },
+            {
+              "key": "transfer-encoding",
+              "value": "chunked"
+            },
+            {
+              "key": "connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "strict-transport-security",
+              "value": "max-age=15552000; includeSubDomains"
+            },
+            {
+              "key": "cache-control",
+              "value": "no-cache, no-store, max-age=0r, must-revalidate"
+            },
+            {
+              "key": "pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "expires",
+              "value": "-1"
+            },
+            {
+              "key": "x-frame-options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "x-xss-protection",
+              "value": "1; mode=block"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'self' 'unsafe-inline' ;script-src 'self' 'unsafe-inline' 'unsafe-eval' *.fxinside.net cdn.datatables.net s3.tradingview.com ; img-src * data: blob:; font-src * 'unsafe-inline' data: ; style-src-elem * 'unsafe-inline' data: blob:; style-src * 'unsafe-inline' data: blob:; frame-src 'self' www.tradingview-widget.com; connect-src 'self' *.codexnetwork.org data: ; report-to /csp/ ; worker-src 'self' blob:; child-src 'self' blob:;"
+            },
+            {
+              "key": "cf-cache-status",
+              "value": "DYNAMIC"
+            },
+            {
+              "key": "content-encoding",
+              "value": "gzip"
+            },
+            {
+              "key": "server",
+              "value": "cloudflare"
+            },
+            {
+              "key": "cf-ray",
+              "value": "a49bf8c65e1af3c2-IAD"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n  \"status\": \"ERROR\",\n  \"errorCode\": \"Account.ValidationError.Invalid.User.Credentials\",\n  \"responseTuples\": null,\n  \"ccy\": null,\n  \"balance\": null,\n  \"available\": null,\n  \"transactionId\": null\n}"
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "value",
+        "value": "{{authToken}}",
+        "type": "string"
+      },
+      {
+        "key": "key",
+        "value": "Authorization",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          ""
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "authToken",
+      "secret": true
+    },
+    {
+      "key": "user",
+      "value": ""
+    },
+    {
+      "key": "pass",
+      "value": ""
+    },
+    {
+      "key": "org",
+      "value": ""
+    },
+    {
+      "key": "verificationToken",
+      "value": ""
+    },
+    {
+      "key": "integralUatUrl",
+      "value": ""
+    },
+    {
+      "key": "passMD5",
+      "value": ""
+    },
+    {
+      "key": "json_web_token_0wsl",
+      "secret": true
+    }
+  ]
+}

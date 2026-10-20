@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- decisions.md section 1 forbids branding the UI "Deposit Middleware". -->
+    <title>STP Console</title>
+    <!-- Fonts: deliberately NO web-font link. The prototype loads Geist and JetBrains Mono
+         from fonts.googleapis.com (console-prototype.html:2-3); Richie decided on 2026-10-06
+         not to make that external request and to use system fonts instead. The --sans and
+         --mono stacks in styles/prototype.css already fall back to system-ui / PingFang SC /
+         Microsoft YaHei and ui-monospace / Menlo / Consolas, so nothing else changes.
+         If the exact typefaces are wanted later, self-host the font files rather than
+         re-adding the Google link. -->
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

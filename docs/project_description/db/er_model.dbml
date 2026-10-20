@@ -1,0 +1,1346 @@
+// STP 数据库 ER 模型（DBML）
+// 生成日期 2026-10-19；来源：db/migrations 全部迁移依次执行后的最新结构
+// 可粘贴到 https://dbdiagram.io/d 查看；关系只写外键（含复合外键）；外键列本身唯一（含主键即外键）的写成一对一（-），其余为多对一（>）；外键列全部可空的写成可选（-? / >?，表示 0 或 1 个上级）。
+// 约定：主键 pk；唯一约束 unique；部分唯一索引与表达式索引在 indexes 中；检查约束见表的 Note。
+
+Project stp {
+  database_type: 'PostgreSQL'
+  Note: 'STP 入金中间件：raw 原始报文；stp 入金与 RooRooEx；customer 客户与白名单；iam 用户、角色、审批；audit 审计'
+}
+
+Table audit.chain_anchor {
+  anchor_id bigint [pk, increment]
+  last_event_id bigint [not null]
+  last_row_hash bytea [not null]
+  external_ref text [not null]
+  anchored_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (last_event_id, last_row_hash) [name: 'ix_anchor_event']
+  }
+
+  Note: '''
+  检查约束：
+  - chain_anchor_external_ref_check: CHECK ((btrim(external_ref) <> ''::text))
+  '''
+}
+
+Table audit.chain_head {
+  head_id smallint [pk, default: `1`]
+  last_event_id bigint [not null]
+  last_hash bytea [not null]
+
+  Note: '''
+  检查约束：
+  - chain_head_head_id_check: CHECK ((head_id = 1))
+  - chain_head_last_event_id_check: CHECK ((last_event_id >= 0))
+  - chain_head_last_hash_check: CHECK ((octet_length(last_hash) = 32))
+  '''
+}
+
+Table audit.dict_event_category {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table audit.dict_event_type {
+  code text [pk]
+  category text [not null]
+  name text [not null]
+  description text [not null]
+  human_only boolean [not null]
+  sort_order smallint [not null]
+
+  indexes {
+    category [name: 'ix_event_type_category']
+    (code, category) [unique, name: 'uq_event_type_category']
+  }
+
+  Note: '''
+  检查约束：
+  - dict_event_type_code_check: CHECK ((code ~ '^[A-Z][A-Z0-9_]{2,63}$'::text))
+  '''
+}
+
+Table audit.dict_outcome {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table audit.event_log {
+  event_id bigint [pk]
+  occurred_at timestamptz [not null]
+  txid bigint [not null]
+  category text [not null]
+  event_type text [not null]
+  outcome text [not null]
+  actor_user_id uuid
+  attempted_username text
+  session_id uuid
+  client_ip inet
+  user_agent text
+  request_id text [not null]
+  object_table text
+  object_id text
+  approval_request_id uuid
+  before_data jsonb
+  after_data jsonb
+  detail jsonb [not null, default: '{}']
+  prev_hash bytea [not null]
+  row_hash bytea [not null]
+
+  indexes {
+    (actor_user_id, occurred_at) [name: 'ix_event_actor', note: 'WHERE (actor_user_id IS NOT NULL)']
+    approval_request_id [name: 'ix_event_approval', note: 'WHERE (approval_request_id IS NOT NULL)']
+    (category, event_type) [name: 'ix_event_category']
+    (object_table, object_id, occurred_at) [name: 'ix_event_object', note: 'WHERE (object_table IS NOT NULL)']
+    (outcome, occurred_at) [name: 'ix_event_outcome', note: 'WHERE (outcome <> \'SUCCESS\'::text)']
+    request_id [name: 'ix_event_request']
+    session_id [name: 'ix_event_session', note: 'WHERE (session_id IS NOT NULL)']
+    occurred_at [name: 'ix_event_time']
+    txid [name: 'ix_event_txid']
+    (event_type, occurred_at) [name: 'ix_event_type']
+    (event_id, row_hash) [unique, name: 'uq_event_hash']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_event_actor: CHECK (((actor_user_id IS NOT NULL) OR ((event_type = 'LOGIN_FAILED'::text) AND (attempted_username IS NOT NULL))))
+  - ck_event_approval: CHECK (((event_type !~~ 'APPROVAL\_%'::text) OR (approval_request_id IS NOT NULL)))
+  - ck_event_change_data: CHECK (((event_type <> ALL (ARRAY['RECORD_CREATED'::text, 'RECORD_UPDATED'::text])) OR (after_data IS NOT NULL)))
+  - ck_event_change_object: CHECK (((category <> 'DATA_CHANGE'::text) OR (object_table IS NOT NULL)))
+  - ck_event_object: CHECK (((object_table IS NULL) = (object_id IS NULL)))
+  - ck_event_session: CHECK ((((event_type <> ALL (ARRAY['LOGIN_SUCCEEDED'::text, 'LOGOUT'::text, 'SESSION_ENDED'::text])) AND (category <> 'DATA_VIEW'::text)) OR (session_id IS NOT NULL)))
+  - ck_event_update_data: CHECK (((event_type <> ALL (ARRAY['RECORD_UPDATED'::text, 'RECORD_DELETED'::text])) OR (before_data IS NOT NULL)))
+  - event_log_object_table_check: CHECK ((object_table ~ '^[a-z_]+\.[a-z_]+$'::text))
+  - event_log_prev_hash_check: CHECK ((octet_length(prev_hash) = 32))
+  - event_log_request_id_check: CHECK ((btrim(request_id) <> ''::text))
+  - event_log_row_hash_check: CHECK ((octet_length(row_hash) = 32))
+  '''
+}
+
+Table customer.change_log {
+  change_id bigint [pk, increment]
+  customer_id uuid [not null]
+  entry_id uuid
+  operation text [not null]
+  operator_id uuid [not null]
+  approval_request_id uuid
+  approved_by uuid
+  before_data jsonb
+  after_data jsonb [not null]
+  changed_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    approval_request_id [name: 'ix_change_log_approval', note: 'WHERE (approval_request_id IS NOT NULL)']
+    approved_by [name: 'ix_change_log_approved_by', note: 'WHERE (approved_by IS NOT NULL)']
+    (customer_id, changed_at) [name: 'ix_change_log_customer']
+    (entry_id, customer_id) [name: 'ix_change_log_entry', note: 'WHERE (entry_id IS NOT NULL)']
+    (operator_id, changed_at) [name: 'ix_change_log_operator']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_change_log_approval: CHECK ((((approval_request_id IS NULL) AND (approved_by IS NULL)) OR ((operation <> 'DISABLE'::text) AND (approval_request_id IS NOT NULL) AND (approved_by IS NOT NULL) AND (approved_by <> operator_id))))
+  - ck_change_log_create: CHECK (((operation = 'CREATE'::text) = (before_data IS NULL)))
+  '''
+}
+
+Table customer.customer {
+  customer_id uuid [pk]
+  customer_name text [not null]
+  status text [not null]
+  note text
+  created_at timestamptz [not null, default: `now()`]
+  created_by uuid [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+  ledger_provider text
+  ledger_cpty_org text
+  ledger_cpty_account text
+
+  indexes {
+    created_by [name: 'ix_customer_created_by']
+    updated_by [name: 'ix_customer_updated_by']
+    (ledger_provider, ledger_cpty_org, ledger_cpty_account) [unique, name: 'ux_customer_ledger']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_customer_ledger_complete: CHECK ((num_nulls(ledger_provider, ledger_cpty_org, ledger_cpty_account) = ANY (ARRAY[0, 3])))
+  - ck_customer_ledger_parts: CHECK ((((ledger_provider IS NULL) OR (ledger_provider ~ '^[A-Za-z0-9_.-]{1,64}$'::text)) AND ((ledger_cpty_org IS NULL) OR (ledger_cpty_org ~ '^[A-Za-z0-9_.-]{1,64}$'::text)) AND ((ledger_cpty_account IS NULL) OR (ledger_cpty_account ~ '^[A-Za-z0-9_.-]{1,64}$'::text))))
+  '''
+}
+
+Table customer.dict_customer_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table customer.dict_entry_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table customer.dict_entry_type {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table customer.dict_operation_type {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table customer.whitelist_entry {
+  entry_id uuid [pk]
+  customer_id uuid [not null]
+  entry_type text [not null]
+  label text [not null]
+  currency text [not null]
+  account_name text
+  address text
+  network text
+  memo_tag text
+  reference text
+  note text
+  status text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  created_by uuid [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+  institution_code text
+  account_number text
+  shared_account_reason text
+
+  indexes {
+    created_by [name: 'ix_whitelist_created_by']
+    (network, address, `COALESCE(memo_tag, ''::text)`) [name: 'ix_whitelist_crypto_account', note: 'WHERE ((status = \'ACTIVE\'::text) AND (entry_type = \'CRYPTO_ADDRESS\'::text))']
+    customer_id [name: 'ix_whitelist_customer']
+    (institution_code, account_number) [name: 'ix_whitelist_fiat_account', note: 'WHERE ((status = \'ACTIVE\'::text) AND (entry_type = \'FIAT_ACCOUNT\'::text))']
+    updated_by [name: 'ix_whitelist_updated_by']
+    (entry_id, customer_id) [unique, name: 'uq_entry_customer']
+    (customer_id, network, address, `COALESCE(memo_tag, ''::text)`, `upper(currency)`) [name: 'ux_whitelist_crypto_active', note: 'UNIQUE WHERE ((status = \'ACTIVE\'::text) AND (entry_type = \'CRYPTO_ADDRESS\'::text))']
+    (customer_id, institution_code, account_number, `upper(currency)`) [name: 'ux_whitelist_fiat_active', note: 'UNIQUE WHERE ((status = \'ACTIVE\'::text) AND (entry_type = \'FIAT_ACCOUNT\'::text))']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_whitelist_account_format: CHECK ((((institution_code IS NULL) OR customer.is_institution_code(institution_code)) AND ((account_number IS NULL) OR customer.is_account_number(account_number))))
+  - ck_whitelist_address_chars: CHECK ((address !~ '[[:space:]]'::text))
+  - ck_whitelist_crypto: CHECK (((entry_type <> 'CRYPTO_ADDRESS'::text) OR ((address IS NOT NULL) AND (network IS NOT NULL) AND (institution_code IS NULL) AND (account_number IS NULL) AND (account_name IS NULL))))
+  - ck_whitelist_fiat: CHECK (((entry_type <> 'FIAT_ACCOUNT'::text) OR ((institution_code IS NOT NULL) AND (account_number IS NOT NULL) AND (address IS NULL) AND (network IS NULL) AND (memo_tag IS NULL))))
+  - ck_whitelist_shared_reason: CHECK (((shared_account_reason IS NULL) OR (btrim(shared_account_reason) <> ''::text)))
+  - whitelist_entry_address_check: CHECK ((address = btrim(address)))
+  - whitelist_entry_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
+  - whitelist_entry_network_check: CHECK ((network = upper(network)))
+  '''
+}
+
+Table iam.approval_policy {
+  request_type text [pk]
+  mode text [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+
+  indexes {
+    updated_by [name: 'ix_approval_policy_by']
+  }
+}
+
+Table iam.approval_request {
+  request_id uuid [pk]
+  request_type text [not null]
+  status text [not null]
+  customer_id uuid
+  entry_id uuid
+  txn_id uuid
+  target_user_id uuid
+  role_id uuid
+  before_data jsonb
+  proposed_data jsonb [not null]
+  reason text [not null]
+  requested_by uuid [not null]
+  requested_at timestamptz [not null, default: `now()`]
+  expires_at timestamptz
+  decided_by uuid
+  decided_at timestamptz
+  decided_txid bigint
+  decision_note text
+
+  indexes {
+    customer_id [name: 'ix_request_customer', note: 'WHERE (customer_id IS NOT NULL)']
+    decided_by [name: 'ix_request_decided_by', note: 'WHERE (decided_by IS NOT NULL)']
+    decided_txid [name: 'ix_request_decided_txid', note: 'WHERE (decided_txid IS NOT NULL)']
+    (entry_id, customer_id) [name: 'ix_request_entry', note: 'WHERE (entry_id IS NOT NULL)']
+    (requested_by, requested_at) [name: 'ix_request_requested_by']
+    role_id [name: 'ix_request_role', note: 'WHERE (role_id IS NOT NULL)']
+    (status, requested_at) [name: 'ix_request_status']
+    target_user_id [name: 'ix_request_target_user', note: 'WHERE (target_user_id IS NOT NULL)']
+    txn_id [name: 'ix_request_txn', note: 'WHERE (txn_id IS NOT NULL)']
+    (request_id, requested_by, decided_by) [unique, name: 'uq_request_people']
+    customer_id [name: 'ux_request_pending_customer', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = \'CUSTOMER_UPDATE\'::text))']
+    entry_id [name: 'ux_request_pending_entry', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = \'WHITELIST_UPDATE\'::text))']
+    (`(proposed_data ->> 'event_id'::text)`) [name: 'ux_request_pending_manual_entry', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = \'MANUAL_ENTRY\'::text))']
+    txn_id [name: 'ux_request_pending_txn', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = ANY (ARRAY[\'DEPOSIT_ASSIGN_CUSTOMER\'::text, \'MANUAL_CONFIRM\'::text])))']
+    (target_user_id, request_type, `COALESCE(role_id, target_user_id)`) [name: 'ux_request_pending_user', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (target_user_id IS NOT NULL))']
+  }
+
+  Note: '''
+  检查约束：
+  - approval_request_reason_check: CHECK ((btrim(reason) <> ''::text))
+  - ck_request_cancel_self: CHECK (((status <> 'CANCELLED'::text) OR (decided_by = requested_by)))
+  - ck_request_decision: CHECK ((((status = ANY (ARRAY['PENDING'::text, 'EXPIRED'::text])) AND (decided_by IS NULL) AND (decided_at IS NULL)) OR ((status = ANY (ARRAY['APPROVED'::text, 'REJECTED'::text, 'CANCELLED'::text])) AND (decided_by IS NOT NULL) AND (decided_at IS NOT NULL))))
+  - ck_request_expiry: CHECK ((expires_at > requested_at))
+  - ck_request_four_eyes: CHECK (((status <> ALL (ARRAY['APPROVED'::text, 'REJECTED'::text])) OR (decided_by <> requested_by)))
+  - ck_request_proposed: CHECK (((jsonb_typeof(proposed_data) = 'object'::text) AND (proposed_data <> '{}'::jsonb)))
+  - ck_request_target: CHECK ( CASE request_type WHEN 'CUSTOMER_CREATE'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'CUSTOMER_UPDATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NOT NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'WHITELIST_CREATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'WHITELIST_UPDATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NOT NULL) AND (txn_id IS NULL) AND (before_data IS NOT NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'DEPOSIT_ASSIGN_CUSTOMER'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NOT NULL) AND (proposed_data ? 'customer_id'::text) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'MANUAL_CONFIRM'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NOT NULL) AND (proposed_data ? 'rooroo_deposit_id'::text) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'USER_CREATE'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (proposed_data ?& ARRAY['user_id'::text, 'username'::text])) WHEN 'USER_REACTIVATE'::text THEN ((num_nulls(customer_id, entry_id, txn_id, role_id) = 4) AND (target_user_id IS NOT NULL)) WHEN 'ROLE_GRANT'::text THEN ((num_nulls(customer_id, entry_id, txn_id) = 3) AND (target_user_id IS NOT NULL) AND (role_id IS NOT NULL)) WHEN 'CREDENTIAL_RESET'::text THEN ((num_nulls(customer_id, entry_id, txn_id, role_id) = 4) AND (target_user_id IS NOT NULL)) WHEN 'MANUAL_ENTRY'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (before_data IS NULL) AND (proposed_data ?& ARRAY['kind'::text, 'event_id'::text, 'payload'::text])) ELSE false END)
+  - ck_request_txid: CHECK (((status = 'APPROVED'::text) = (decided_txid IS NOT NULL)))
+  '''
+}
+
+Table iam.dict_approval_mode {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table iam.dict_auth_method {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table iam.dict_permission_group {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table iam.dict_request_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  is_final boolean [not null]
+  sort_order smallint [not null]
+}
+
+Table iam.dict_request_type {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  maker_permission text [not null]
+  approve_permission text [not null]
+  sort_order smallint [not null]
+
+  indexes {
+    approve_permission [name: 'ix_request_type_approve_perm']
+    maker_permission [name: 'ix_request_type_maker_perm']
+  }
+}
+
+Table iam.dict_secret_kind {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table iam.dict_session_end_reason {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table iam.dict_user_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table iam.dict_user_type {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table iam.ip_allowlist {
+  allow_id uuid [pk]
+  cidr cidr [not null, unique]
+  label text [not null]
+  enabled boolean [not null]
+  created_at timestamptz [not null, default: `now()`]
+  created_by uuid [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+
+  indexes {
+    created_by [name: 'ix_ip_allowlist_created_by']
+    updated_by [name: 'ix_ip_allowlist_updated_by']
+  }
+
+  Note: '''
+  检查约束：
+  - ip_allowlist_cidr_check: CHECK ((masklen((cidr)::inet) >= CASE family((cidr)::inet) WHEN 4 THEN 16 ELSE 32 END))
+  - ip_allowlist_label_check: CHECK ((btrim(label) <> ''::text))
+  '''
+}
+
+Table iam.local_credential {
+  user_id uuid [pk]
+  user_type text [not null, default: 'HUMAN']
+  password_hash text [not null]
+  pepper_version smallint [not null]
+  password_changed_at timestamptz [not null, default: `now()`]
+  must_change_password boolean [not null]
+  totp_secret_enc bytea
+  totp_key_version smallint
+  totp_enrolled_at timestamptz
+  totp_last_step bigint
+  failed_attempts smallint [not null, default: `0`]
+  locked_until timestamptz
+  updated_at timestamptz [not null, default: `now()`]
+
+  Note: '''
+  检查约束：
+  - ck_local_totp: CHECK ((((totp_secret_enc IS NULL) = (totp_enrolled_at IS NULL)) AND ((totp_secret_enc IS NULL) = (totp_key_version IS NULL))))
+  - ck_local_totp_step: CHECK (((totp_last_step IS NULL) OR (totp_secret_enc IS NOT NULL)))
+  - local_credential_failed_attempts_check: CHECK ((failed_attempts >= 0))
+  - local_credential_password_hash_check: CHECK ((password_hash ~~ '$argon2id$%'::text))
+  - local_credential_pepper_version_check: CHECK ((pepper_version >= 1))
+  - local_credential_user_type_check: CHECK ((user_type = 'HUMAN'::text))
+  '''
+}
+
+Table iam.permission {
+  permission_code text [pk]
+  perm_group text [not null]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+
+  indexes {
+    perm_group [name: 'ix_permission_group']
+  }
+
+  Note: '''
+  检查约束：
+  - permission_permission_code_check: CHECK ((permission_code ~ '^[A-Z][A-Z0-9_]{2,63}$'::text))
+  '''
+}
+
+Table iam.role {
+  role_id uuid [pk]
+  role_code text [not null, unique]
+  name text [not null]
+  description text [not null]
+  is_builtin boolean [not null]
+  created_at timestamptz [not null, default: `now()`]
+  created_by uuid [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+
+  indexes {
+    created_by [name: 'ix_role_created_by']
+    updated_by [name: 'ix_role_updated_by']
+  }
+
+  Note: '''
+  检查约束：
+  - role_name_check: CHECK ((btrim(name) <> ''::text))
+  - role_role_code_check: CHECK ((role_code ~ '^[A-Z][A-Z0-9_]{1,31}$'::text))
+  '''
+}
+
+Table iam.role_permission {
+  role_id uuid
+  permission_code text
+  granted_at timestamptz [not null, default: `now()`]
+  granted_by uuid [not null]
+
+  indexes {
+    (role_id, permission_code) [pk]
+    granted_by [name: 'ix_role_permission_by']
+    permission_code [name: 'ix_role_permission_perm']
+  }
+}
+
+Table iam.secret_registry {
+  secret_code text [pk]
+  kind text [not null]
+  channel_code text
+  description text [not null]
+  secret_ref text [not null, unique]
+  current_version text [not null]
+  previous_valid_until timestamptz
+  rotate_every_days smallint [not null]
+  last_rotated_at timestamptz [not null]
+  expires_at timestamptz
+  owner_user_id uuid [not null]
+  enabled boolean [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+
+  indexes {
+    channel_code [name: 'ix_secret_channel', note: 'WHERE (channel_code IS NOT NULL)']
+    kind [name: 'ix_secret_kind']
+    owner_user_id [name: 'ix_secret_owner']
+    updated_by [name: 'ix_secret_updated_by']
+  }
+
+  Note: '''
+  检查约束：
+  - secret_registry_current_version_check: CHECK ((btrim(current_version) <> ''::text))
+  - secret_registry_rotate_every_days_check: CHECK (((rotate_every_days >= 30) AND (rotate_every_days <= 730)))
+  - secret_registry_secret_code_check: CHECK ((secret_code ~ '^[A-Z0-9_]{3,64}$'::text))
+  - secret_registry_secret_ref_check: CHECK ((secret_ref ~ '^sm://[A-Za-z0-9/_.-]+$'::text))
+  '''
+}
+
+Table iam.security_policy {
+  policy_id smallint [pk, default: `1`]
+  idle_timeout_min smallint [not null]
+  absolute_timeout_min smallint [not null]
+  single_session boolean [not null]
+  ip_allowlist_enabled boolean [not null]
+  max_failed_logins smallint [not null]
+  lockout_min smallint [not null]
+  password_min_length smallint [not null]
+  approval_expiry_hours smallint
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+  closed_customer_retention_days smallint [not null, default: `30`]
+
+  Note: '''
+  检查约束：
+  - ck_policy_closed_retention: CHECK (((closed_customer_retention_days >= 1) AND (closed_customer_retention_days <= 3650)))
+  - ck_policy_timeouts: CHECK ((idle_timeout_min < absolute_timeout_min))
+  - security_policy_absolute_timeout_min_check: CHECK (((absolute_timeout_min >= 60) AND (absolute_timeout_min <= 1440)))
+  - security_policy_approval_expiry_hours_check: CHECK (((approval_expiry_hours >= 1) AND (approval_expiry_hours <= 168)))
+  - security_policy_idle_timeout_min_check: CHECK (((idle_timeout_min >= 5) AND (idle_timeout_min <= 120)))
+  - security_policy_lockout_min_check: CHECK (((lockout_min >= 5) AND (lockout_min <= 1440)))
+  - security_policy_max_failed_logins_check: CHECK (((max_failed_logins >= 3) AND (max_failed_logins <= 10)))
+  - security_policy_password_min_length_check: CHECK (((password_min_length >= 10) AND (password_min_length <= 20)))
+  - security_policy_policy_id_check: CHECK ((policy_id = 1))
+  '''
+}
+
+Table iam.session {
+  session_id uuid [pk]
+  token_hash bytea [not null, unique]
+  user_id uuid [not null]
+  user_type text [not null, default: 'HUMAN']
+  auth_method text [not null]
+  sso_provider text
+  client_ip inet [not null]
+  user_agent text
+  created_at timestamptz [not null, default: `now()`]
+  last_seen_at timestamptz [not null, default: `now()`]
+  absolute_expires_at timestamptz [not null]
+  ended_at timestamptz
+  end_reason text
+  ended_by uuid
+
+  indexes {
+    ended_by [name: 'ix_session_ended_by', note: 'WHERE (ended_by IS NOT NULL)']
+    sso_provider [name: 'ix_session_sso_provider', note: 'WHERE (sso_provider IS NOT NULL)']
+    (user_id, created_at) [name: 'ix_session_user_created']
+    user_id [name: 'ix_session_user_open', note: 'WHERE (ended_at IS NULL)']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_session_end: CHECK (((ended_at IS NULL) = (end_reason IS NULL)))
+  - ck_session_expiry: CHECK ((absolute_expires_at > created_at))
+  - ck_session_revoked: CHECK (((NOT (end_reason IS DISTINCT FROM 'REVOKED'::text)) = (ended_by IS NOT NULL)))
+  - ck_session_sso: CHECK (((auth_method = 'SSO'::text) = (sso_provider IS NOT NULL)))
+  - session_token_hash_check: CHECK ((octet_length(token_hash) = 32))
+  - session_user_type_check: CHECK ((user_type = 'HUMAN'::text))
+  '''
+}
+
+Table iam.sso_identity {
+  provider_code text
+  subject text
+  user_id uuid [not null]
+  user_type text [not null, default: 'HUMAN']
+  linked_at timestamptz [not null, default: `now()`]
+  linked_by uuid [not null]
+  last_login_at timestamptz
+
+  indexes {
+    (provider_code, subject) [pk]
+    linked_by [name: 'ix_sso_identity_linked_by']
+    (user_id, provider_code) [unique, name: 'uq_sso_user_provider']
+  }
+
+  Note: '''
+  检查约束：
+  - sso_identity_subject_check: CHECK ((btrim(subject) <> ''::text))
+  - sso_identity_user_type_check: CHECK ((user_type = 'HUMAN'::text))
+  '''
+}
+
+Table iam.sso_provider {
+  provider_code text [pk]
+  display_name text [not null]
+  issuer_url text [not null, unique]
+  client_id text [not null]
+  enabled boolean [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+
+  indexes {
+    updated_by [name: 'ix_sso_provider_updated_by']
+  }
+
+  Note: '''
+  检查约束：
+  - sso_provider_issuer_url_check: CHECK ((issuer_url ~ '^https://'::text))
+  - sso_provider_provider_code_check: CHECK ((provider_code ~ '^[A-Z0-9_]{2,32}$'::text))
+  '''
+}
+
+Table iam.user_account {
+  user_id uuid [pk]
+  user_type text [not null]
+  username text [not null, unique]
+  display_name text [not null]
+  email text
+  status text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  created_by uuid [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+
+  indexes {
+    created_by [name: 'ix_user_created_by']
+    updated_by [name: 'ix_user_updated_by']
+    (user_id, user_type) [unique, name: 'uq_user_type']
+    email [name: 'ux_user_email', note: 'UNIQUE WHERE (email IS NOT NULL)']
+    user_type [name: 'ux_user_single_system', note: 'UNIQUE WHERE (user_type = \'SYSTEM\'::text)']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_user_human_email: CHECK (((user_type <> 'HUMAN'::text) OR (email IS NOT NULL)))
+  - user_account_display_name_check: CHECK ((btrim(display_name) <> ''::text))
+  - user_account_email_check: CHECK (((email = lower(btrim(email))) AND (email ~~ '%_@_%'::text)))
+  - user_account_username_check: CHECK (((username = lower(username)) AND (char_length(username) <= 254) AND ((username ~ '^[a-z0-9._-]{3,64}$'::text) OR (username ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'::text))))
+  '''
+}
+
+Table iam.user_role {
+  user_id uuid
+  user_type text [not null, default: 'HUMAN']
+  role_id uuid
+  granted_at timestamptz [not null, default: `now()`]
+  granted_by uuid [not null]
+
+  indexes {
+    (user_id, role_id) [pk]
+    granted_by [name: 'ix_user_role_by']
+    role_id [name: 'ix_user_role_role']
+  }
+
+  Note: '''
+  检查约束：
+  - user_role_user_type_check: CHECK ((user_type = 'HUMAN'::text))
+  '''
+}
+
+Table raw.adaptor_error {
+  error_id bigint [pk, increment]
+  raw_message_id bigint [not null]
+  adaptor_version text [not null]
+  error_message text [not null]
+  occurred_at timestamptz [not null, default: `now()`]
+  resolution text [not null, default: 'OPEN']
+  resolved_by uuid
+  resolved_at timestamptz
+  resolution_note text
+
+  indexes {
+    occurred_at [name: 'ix_adaptor_error_open', note: 'WHERE (resolution = \'OPEN\'::text)']
+    raw_message_id [name: 'ix_adaptor_error_raw']
+    resolved_by [name: 'ix_adaptor_error_resolved_by', note: 'WHERE (resolved_by IS NOT NULL)']
+    raw_message_id [name: 'ux_adaptor_error_open', note: 'UNIQUE WHERE (resolution = \'OPEN\'::text)']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_adaptor_error_resolved: CHECK ((((resolution = 'OPEN'::text) AND (resolved_by IS NULL) AND (resolved_at IS NULL)) OR ((resolution <> 'OPEN'::text) AND (resolved_by IS NOT NULL) AND (resolved_at IS NOT NULL))))
+  '''
+}
+
+Table raw.dict_adaptor_result {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table raw.dict_error_resolution {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table raw.raw_message {
+  raw_message_id bigint [pk, increment]
+  channel_code text [not null]
+  source_address text [not null]
+  event_id text [not null]
+  payload_text text [not null]
+  payload jsonb [not null]
+  adaptor_result text [not null, default: 'RECEIVED']
+  received_at timestamptz [not null, default: `now()`]
+  processed_at timestamptz
+  entered_by uuid
+
+  indexes {
+    (channel_code, received_at) [name: 'ix_raw_message_channel_received']
+    entered_by [name: 'ix_raw_message_entered_by', note: 'WHERE (entered_by IS NOT NULL)']
+    received_at [name: 'ix_raw_message_pending', note: 'WHERE (adaptor_result = \'RECEIVED\'::text)']
+    (channel_code, source_address) [name: 'ix_raw_message_source']
+    (raw_message_id, channel_code) [unique, name: 'uq_raw_id_channel']
+    (source_address, event_id) [unique, name: 'uq_raw_message_source_event']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_raw_entered_by: CHECK (((channel_code = 'MANUAL'::text) = (entered_by IS NOT NULL)))
+  - ck_raw_entered_by_human: CHECK (((entered_by IS NULL) OR (entered_by <> '00000000-0000-7000-8000-000000000001'::uuid)))
+  - ck_raw_message_processed: CHECK (((adaptor_result = 'RECEIVED'::text) = (processed_at IS NULL)))
+  '''
+}
+
+Table stp.channel {
+  channel_code text [pk]
+  channel_name text [not null]
+  status text [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  Note: '''
+  检查约束：
+  - channel_channel_code_check: CHECK ((channel_code ~ '^[A-Z0-9_]{2,32}$'::text))
+  '''
+}
+
+Table stp.channel_rail {
+  channel_code text
+  rail text
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (channel_code, rail) [pk]
+  }
+}
+
+Table stp.channel_source {
+  channel_code text
+  source_address text [unique]
+  status text [not null]
+  note text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (channel_code, source_address) [pk]
+  }
+
+  Note: '''
+  检查约束：
+  - channel_source_source_address_check: CHECK (((source_address = btrim(source_address)) AND (source_address <> ''::text)))
+  '''
+}
+
+Table stp.customer_match_attempt {
+  attempt_id bigint [pk, increment]
+  txn_id uuid [not null]
+  result text [not null]
+  method text [not null]
+  customer_id uuid
+  whitelist_entry_id uuid
+  matched_by uuid [not null]
+  approval_request_id uuid
+  approved_by uuid
+  note text
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    approved_by [name: 'ix_attempt_approved_by', note: 'WHERE (approved_by IS NOT NULL)']
+    customer_id [name: 'ix_attempt_customer', note: 'WHERE (customer_id IS NOT NULL)']
+    (whitelist_entry_id, customer_id) [name: 'ix_attempt_entry', note: 'WHERE (whitelist_entry_id IS NOT NULL)']
+    (matched_by, created_at) [name: 'ix_attempt_matched_by']
+    (txn_id, attempt_id) [name: 'ix_attempt_txn']
+    approval_request_id [name: 'ux_attempt_request', note: 'UNIQUE WHERE (approval_request_id IS NOT NULL)']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_attempt_auto: CHECK (((method <> 'AUTO'::text) OR ((matched_by = '00000000-0000-7000-8000-000000000001'::uuid) AND (approval_request_id IS NULL) AND (approved_by IS NULL) AND ((result <> 'MATCHED'::text) OR (whitelist_entry_id IS NOT NULL)))))
+  - ck_attempt_chosen: CHECK (((result = 'MATCHED'::text) = (customer_id IS NOT NULL)))
+  - ck_attempt_entry: CHECK (((whitelist_entry_id IS NULL) OR (customer_id IS NOT NULL)))
+  - ck_attempt_manual: CHECK (((method <> 'MANUAL'::text) OR ((result = 'MATCHED'::text) AND (matched_by <> '00000000-0000-7000-8000-000000000001'::uuid) AND (((approval_request_id IS NULL) AND (approved_by IS NULL)) OR ((approval_request_id IS NOT NULL) AND (approved_by IS NOT NULL) AND (approved_by <> matched_by))))))
+  '''
+}
+
+Table stp.customer_match_candidate {
+  attempt_id bigint
+  whitelist_entry_id uuid
+  customer_id uuid [not null]
+
+  indexes {
+    (attempt_id, whitelist_entry_id) [pk]
+    (whitelist_entry_id, customer_id) [name: 'ix_candidate_entry']
+  }
+}
+
+Table stp.deposit_match {
+  match_id bigint [pk, increment]
+  txn_id uuid [not null]
+  rooroo_record_id bigint [not null]
+  match_status text [not null]
+  match_method text [not null]
+  mismatch_fields text[]
+  matched_by uuid [not null]
+  approval_request_id uuid
+  approved_by uuid
+  note text
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    approval_request_id [name: 'ix_match_approval', note: 'WHERE (approval_request_id IS NOT NULL)']
+    approved_by [name: 'ix_match_approved_by', note: 'WHERE (approved_by IS NOT NULL)']
+    (matched_by, created_at) [name: 'ix_match_by']
+    rooroo_record_id [name: 'ix_match_record']
+    (txn_id, created_at) [name: 'ix_match_txn']
+    rooroo_record_id [name: 'ux_match_record_matched', note: 'UNIQUE WHERE (match_status = \'MATCHED\'::text)']
+    approval_request_id [name: 'ux_match_request', note: 'UNIQUE WHERE ((approval_request_id IS NOT NULL) AND (match_status = \'MATCHED\'::text))']
+    txn_id [name: 'ux_match_txn_matched', note: 'UNIQUE WHERE (match_status = \'MATCHED\'::text)']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_match_auto: CHECK (((match_method <> 'AUTO'::text) OR ((matched_by = '00000000-0000-7000-8000-000000000001'::uuid) AND (approval_request_id IS NULL) AND (approved_by IS NULL))))
+  - ck_match_manual: CHECK (((match_method <> 'MANUAL'::text) OR ((matched_by <> '00000000-0000-7000-8000-000000000001'::uuid) AND (((approval_request_id IS NULL) AND (approved_by IS NULL)) OR ((approval_request_id IS NOT NULL) AND (approved_by IS NOT NULL) AND (approved_by <> matched_by))))))
+  - ck_match_mismatch: CHECK (((match_status = 'MISMATCH'::text) = ((mismatch_fields IS NOT NULL) AND (cardinality(mismatch_fields) > 0))))
+  '''
+}
+
+Table stp.deposit_transaction {
+  txn_id uuid [pk]
+  raw_message_id bigint [not null, unique]
+  channel_code text [not null]
+  rail text [not null]
+  provider_txn_id text [not null]
+  currency text [not null]
+  amount numeric(38,18) [not null]
+  fee_amount numeric(38,18)
+  provider_status text [not null]
+  adaptor_version text [not null]
+  sender_account_name text
+  sender_address text
+  network text
+  memo_tag text
+  reference text
+  tx_hash text
+  receiving_account text
+  receiving_address text
+  occurred_at timestamptz [not null]
+  customer_id uuid
+  whitelist_entry_id uuid
+  status text [not null, default: 'NEW']
+  wc_reason text
+  claimed_at timestamptz
+  retry_count smallint [not null, default: `0`]
+  next_retry_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  row_version integer [not null, default: `0`]
+  sender_institution_code text
+  sender_account_number text
+
+  indexes {
+    (channel_code, rail) [name: 'ix_txn_channel_rail']
+    (network, `lower(tx_hash)`) [name: 'ix_txn_crypto_hash_ci', note: 'WHERE (rail = \'CRYPTO\'::text)']
+    (customer_id, created_at) [name: 'ix_txn_customer']
+    next_retry_at [name: 'ix_txn_retry_due', note: 'WHERE ((status = \'PROCESSING\'::text) AND (next_retry_at IS NOT NULL))']
+    (sender_institution_code, sender_account_number) [name: 'ix_txn_sender_account', note: 'WHERE (sender_institution_code IS NOT NULL)']
+    claimed_at [name: 'ix_txn_stale_claim', note: 'WHERE (status = \'PROCESSING\'::text)']
+    (status, created_at) [name: 'ix_txn_status_created']
+    tx_hash [name: 'ix_txn_tx_hash', note: 'WHERE (tx_hash IS NOT NULL)']
+    (wc_reason, created_at) [name: 'ix_txn_wc_reason', note: 'WHERE (status = \'WAITING_CONFIRM\'::text)']
+    (whitelist_entry_id, customer_id) [name: 'ix_txn_whitelist_entry']
+    (channel_code, provider_txn_id) [unique, name: 'uq_txn_channel_provider_txn']
+    (`upper(provider_txn_id)`) [name: 'ux_txn_manual_txn_id_ci', note: 'UNIQUE WHERE (channel_code = \'MANUAL\'::text)']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_txn_claimed: CHECK (((status = 'PROCESSING'::text) = (claimed_at IS NOT NULL)))
+  - ck_txn_crypto: CHECK (((rail <> 'CRYPTO'::text) OR ((network IS NOT NULL) AND (tx_hash IS NOT NULL))))
+  - ck_txn_crypto_fields: CHECK (((rail = 'CRYPTO'::text) OR ((sender_address IS NULL) AND (network IS NULL) AND (memo_tag IS NULL) AND (tx_hash IS NULL))))
+  - ck_txn_done: CHECK (((status <> 'DONE'::text) OR (customer_id IS NOT NULL)))
+  - ck_txn_fiat_fields: CHECK (((rail = 'FIAT'::text) OR ((sender_account_name IS NULL) AND (sender_institution_code IS NULL) AND (sender_account_number IS NULL))))
+  - ck_txn_provider_txn_id: CHECK ((provider_txn_id ~ '^\S(.*\S)?$'::text))
+  - ck_txn_rail_fields: CHECK ((((rail = 'FIAT'::text) AND (receiving_address IS NULL)) OR ((rail = 'CRYPTO'::text) AND (receiving_account IS NULL))))
+  - ck_txn_retry: CHECK (((next_retry_at IS NULL) OR (status = 'PROCESSING'::text)))
+  - ck_txn_sender_account_complete: CHECK (((sender_institution_code IS NULL) = (sender_account_number IS NULL)))
+  - ck_txn_sender_account_format: CHECK ((((sender_institution_code IS NULL) OR customer.is_institution_code(sender_institution_code)) AND ((sender_account_number IS NULL) OR customer.is_account_number(sender_account_number))))
+  - ck_txn_wc_reason: CHECK (((status = 'WAITING_CONFIRM'::text) = (wc_reason IS NOT NULL)))
+  - deposit_transaction_adaptor_version_check: CHECK ((btrim(adaptor_version) <> ''::text))
+  - deposit_transaction_amount_check: CHECK ((amount > (0)::numeric))
+  - deposit_transaction_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
+  - deposit_transaction_fee_amount_check: CHECK ((fee_amount >= (0)::numeric))
+  - deposit_transaction_network_check: CHECK ((network = upper(network)))
+  - deposit_transaction_provider_status_check: CHECK ((btrim(provider_status) <> ''::text))
+  - deposit_transaction_receiving_address_check: CHECK ((receiving_address = btrim(receiving_address)))
+  - deposit_transaction_retry_count_check: CHECK ((retry_count >= 0))
+  - deposit_transaction_sender_address_check: CHECK ((sender_address = btrim(sender_address)))
+  '''
+}
+
+Table stp.dict_call_result {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_call_type {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_channel_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_customer_match_method {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_customer_match_result {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_match_method {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_match_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_rail {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_rooroo_source {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_txn_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  is_final boolean [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.dict_wc_reason {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+}
+
+Table stp.ledger_balance {
+  currency text
+  balance numeric(38,18) [not null]
+  available numeric(38,18) [not null]
+  source_record_id bigint
+  as_of timestamptz [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  ledger_provider text
+  ledger_cpty_org text
+  ledger_cpty_account text
+  source text [not null]
+
+  indexes {
+    (ledger_provider, ledger_cpty_org, ledger_cpty_account, currency) [pk]
+    source_record_id [name: 'ix_ledger_balance_record']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_ledger_balance_record: CHECK (((source = 'REFRESH'::text) = (source_record_id IS NULL)))
+  - ck_ledger_balance_source: CHECK ((source = ANY (ARRAY['DEPOSIT'::text, 'WITHDRAWAL'::text, 'REFRESH'::text])))
+  - ledger_balance_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
+  '''
+}
+
+Table stp.rooroo_call_log {
+  call_id bigint [pk, increment]
+  txn_id uuid [not null]
+  call_type text [not null]
+  attempt_no smallint [not null]
+  idempotency_key text [not null]
+  requested_by uuid [not null]
+  request_body jsonb [not null]
+  response_body jsonb
+  http_status smallint
+  result text [not null]
+  error_message text
+  called_at timestamptz [not null, default: `now()`]
+  duration_ms integer [not null]
+
+  indexes {
+    (requested_by, called_at) [name: 'ix_call_requested_by']
+    (result, called_at) [name: 'ix_call_result']
+    (txn_id, call_type, attempt_no) [unique, name: 'uq_call_attempt']
+    (txn_id, call_type) [name: 'ux_call_success', note: 'UNIQUE WHERE ((result = \'SUCCESS\'::text) AND (call_type = ANY (ARRAY[\'CREATE_DEPOSIT\'::text, \'CONFIRM_DEPOSIT\'::text])))']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_call_error: CHECK (((result = 'SUCCESS'::text) = (error_message IS NULL)))
+  - rooroo_call_log_attempt_no_check: CHECK ((attempt_no >= 1))
+  - rooroo_call_log_duration_ms_check: CHECK ((duration_ms >= 0))
+  - rooroo_call_log_http_status_check: CHECK (((http_status >= 100) AND (http_status <= 599)))
+  '''
+}
+
+Table stp.rooroo_connection {
+  connection_id smallint [pk]
+  base_url text [not null]
+  login_org text [not null]
+  username text [not null]
+  password_enc text [not null]
+  totp_secret_enc text [not null]
+  password_changed_at timestamptz [not null]
+  totp_changed_at timestamptz [not null]
+  enabled boolean [not null, default: `false`]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+
+  Note: '''
+  检查约束：
+  - rooroo_connection_base_url_check: CHECK ((base_url ~ '^https://\S+[^/\s]$'::text))
+  - rooroo_connection_connection_id_check: CHECK ((connection_id = 1))
+  - rooroo_connection_login_org_check: CHECK (((btrim(login_org) <> ''::text) AND (login_org = btrim(login_org))))
+  - rooroo_connection_password_enc_check: CHECK ((password_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text))
+  - rooroo_connection_totp_secret_enc_check: CHECK ((totp_secret_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text))
+  - rooroo_connection_username_check: CHECK (((btrim(username) <> ''::text) AND (username = btrim(username))))
+  '''
+}
+
+Table stp.rooroo_record {
+  rooroo_record_id bigint [pk, increment]
+  rooroo_deposit_id text [not null, unique]
+  source text [not null]
+  call_id bigint [not null, unique]
+  currency text [not null]
+  amount numeric(38,18) [not null]
+  external_ref text
+  confirm_ref text
+  credited_at timestamptz
+  response_body jsonb [not null]
+  received_at timestamptz [not null, default: `now()`]
+  ledger_provider text [not null]
+  ledger_cpty_org text [not null]
+  ledger_cpty_account text [not null]
+
+  indexes {
+    external_ref [name: 'ix_rooroo_record_extref', note: 'WHERE (external_ref IS NOT NULL)']
+    (ledger_provider, ledger_cpty_org, ledger_cpty_account, received_at) [name: 'ix_rooroo_record_ledger']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_rooroo_record_ledger: CHECK (((ledger_provider ~ '^[A-Za-z0-9_.-]{1,64}$'::text) AND (ledger_cpty_org ~ '^[A-Za-z0-9_.-]{1,64}$'::text) AND (ledger_cpty_account ~ '^[A-Za-z0-9_.-]{1,64}$'::text)))
+  - rooroo_record_amount_check: CHECK ((amount > (0)::numeric))
+  - rooroo_record_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
+  - rooroo_record_rooroo_deposit_id_check: CHECK ((btrim(rooroo_deposit_id) <> ''::text))
+  '''
+}
+
+Table stp.rooroo_session {
+  connection_id smallint [pk]
+  connection_version text [not null]
+  token_enc text [not null]
+  obtained_at timestamptz [not null, default: `now()`]
+  expires_at timestamptz [not null]
+
+  Note: '''
+  检查约束：
+  - rooroo_session_check: CHECK ((expires_at > obtained_at))
+  - rooroo_session_connection_version_check: CHECK ((connection_version ~ '^[0-9a-f]{64}$'::text))
+  - rooroo_session_token_enc_check: CHECK ((token_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text))
+  '''
+}
+
+Table stp.status_history {
+  history_id bigint [pk, increment]
+  txn_id uuid [not null]
+  from_status text
+  to_status text [not null]
+  wc_reason text
+  changed_by uuid [not null]
+  note text
+  changed_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (changed_by, changed_at) [name: 'ix_history_changed_by']
+    (txn_id, changed_at) [name: 'ix_history_txn']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_history_wc_reason: CHECK (((to_status = 'WAITING_CONFIRM'::text) = (wc_reason IS NOT NULL)))
+  '''
+}
+
+// ---------------------------------------------------------------- 关系
+Ref fk_anchor_event: audit.chain_anchor.(last_event_id, last_row_hash) > audit.event_log.(event_id, row_hash) [delete: restrict]
+Ref dict_event_type_category_fkey: audit.dict_event_type.category > audit.dict_event_category.code [delete: restrict]
+Ref event_log_actor_user_id_fkey: audit.event_log.actor_user_id >? iam.user_account.user_id [delete: restrict]
+Ref event_log_approval_request_id_fkey: audit.event_log.approval_request_id >? iam.approval_request.request_id [delete: restrict]
+Ref event_log_outcome_fkey: audit.event_log.outcome > audit.dict_outcome.code [delete: restrict]
+Ref event_log_session_id_fkey: audit.event_log.session_id >? iam.session.session_id [delete: restrict]
+Ref fk_event_type_category: audit.event_log.(event_type, category) > audit.dict_event_type.(code, category) [delete: restrict]
+Ref change_log_customer_id_fkey: customer.change_log.customer_id > customer.customer.customer_id [delete: restrict]
+Ref change_log_operation_fkey: customer.change_log.operation > customer.dict_operation_type.code [delete: restrict]
+Ref fk_change_log_approved_by: customer.change_log.approved_by >? iam.user_account.user_id [delete: restrict]
+Ref fk_change_log_entry: customer.change_log.(entry_id, customer_id) > customer.whitelist_entry.(entry_id, customer_id) [delete: restrict]
+Ref fk_change_log_operator: customer.change_log.operator_id > iam.user_account.user_id [delete: restrict]
+Ref fk_change_log_request: customer.change_log.approval_request_id >? iam.approval_request.request_id [delete: restrict]
+Ref fk_change_log_request_people: customer.change_log.(approval_request_id, operator_id, approved_by) > iam.approval_request.(request_id, requested_by, decided_by) [delete: restrict]
+Ref customer_status_fkey: customer.customer.status > customer.dict_customer_status.code [delete: restrict]
+Ref fk_customer_created_by: customer.customer.created_by > iam.user_account.user_id [delete: restrict]
+Ref fk_customer_updated_by: customer.customer.updated_by > iam.user_account.user_id [delete: restrict]
+Ref fk_whitelist_created_by: customer.whitelist_entry.created_by > iam.user_account.user_id [delete: restrict]
+Ref fk_whitelist_updated_by: customer.whitelist_entry.updated_by > iam.user_account.user_id [delete: restrict]
+Ref whitelist_entry_customer_id_fkey: customer.whitelist_entry.customer_id > customer.customer.customer_id [delete: restrict]
+Ref whitelist_entry_entry_type_fkey: customer.whitelist_entry.entry_type > customer.dict_entry_type.code [delete: restrict]
+Ref whitelist_entry_status_fkey: customer.whitelist_entry.status > customer.dict_entry_status.code [delete: restrict]
+Ref approval_policy_mode_fkey: iam.approval_policy.mode > iam.dict_approval_mode.code [delete: restrict]
+Ref approval_policy_request_type_fkey: iam.approval_policy.request_type - iam.dict_request_type.code [delete: restrict]
+Ref approval_policy_updated_by_fkey: iam.approval_policy.updated_by > iam.user_account.user_id [delete: restrict]
+Ref approval_request_customer_id_fkey: iam.approval_request.customer_id >? customer.customer.customer_id [delete: restrict]
+Ref approval_request_decided_by_fkey: iam.approval_request.decided_by >? iam.user_account.user_id [delete: restrict]
+Ref approval_request_request_type_fkey: iam.approval_request.request_type > iam.dict_request_type.code [delete: restrict]
+Ref approval_request_requested_by_fkey: iam.approval_request.requested_by > iam.user_account.user_id [delete: restrict]
+Ref approval_request_role_id_fkey: iam.approval_request.role_id >? iam.role.role_id [delete: restrict]
+Ref approval_request_status_fkey: iam.approval_request.status > iam.dict_request_status.code [delete: restrict]
+Ref approval_request_target_user_id_fkey: iam.approval_request.target_user_id >? iam.user_account.user_id [delete: restrict]
+Ref approval_request_txn_id_fkey: iam.approval_request.txn_id >? stp.deposit_transaction.txn_id [delete: restrict]
+Ref fk_request_entry: iam.approval_request.(entry_id, customer_id) >? customer.whitelist_entry.(entry_id, customer_id) [delete: restrict]
+Ref dict_request_type_approve_permission_fkey: iam.dict_request_type.approve_permission > iam.permission.permission_code [delete: restrict]
+Ref dict_request_type_maker_permission_fkey: iam.dict_request_type.maker_permission > iam.permission.permission_code [delete: restrict]
+Ref ip_allowlist_created_by_fkey: iam.ip_allowlist.created_by > iam.user_account.user_id [delete: restrict]
+Ref ip_allowlist_updated_by_fkey: iam.ip_allowlist.updated_by > iam.user_account.user_id [delete: restrict]
+Ref fk_local_human: iam.local_credential.(user_id, user_type) > iam.user_account.(user_id, user_type) [delete: restrict]
+Ref permission_perm_group_fkey: iam.permission.perm_group > iam.dict_permission_group.code [delete: restrict]
+Ref role_created_by_fkey: iam.role.created_by > iam.user_account.user_id [delete: restrict]
+Ref role_updated_by_fkey: iam.role.updated_by > iam.user_account.user_id [delete: restrict]
+Ref role_permission_granted_by_fkey: iam.role_permission.granted_by > iam.user_account.user_id [delete: restrict]
+Ref role_permission_permission_code_fkey: iam.role_permission.permission_code > iam.permission.permission_code [delete: restrict]
+Ref role_permission_role_id_fkey: iam.role_permission.role_id > iam.role.role_id [delete: cascade]
+Ref secret_registry_channel_code_fkey: iam.secret_registry.channel_code >? stp.channel.channel_code [delete: restrict]
+Ref secret_registry_kind_fkey: iam.secret_registry.kind > iam.dict_secret_kind.code [delete: restrict]
+Ref secret_registry_owner_user_id_fkey: iam.secret_registry.owner_user_id > iam.user_account.user_id [delete: restrict]
+Ref secret_registry_updated_by_fkey: iam.secret_registry.updated_by > iam.user_account.user_id [delete: restrict]
+Ref security_policy_updated_by_fkey: iam.security_policy.updated_by > iam.user_account.user_id [delete: restrict]
+Ref fk_session_human: iam.session.(user_id, user_type) > iam.user_account.(user_id, user_type) [delete: restrict]
+Ref session_auth_method_fkey: iam.session.auth_method > iam.dict_auth_method.code [delete: restrict]
+Ref session_end_reason_fkey: iam.session.end_reason >? iam.dict_session_end_reason.code [delete: restrict]
+Ref session_ended_by_fkey: iam.session.ended_by >? iam.user_account.user_id [delete: restrict]
+Ref session_sso_provider_fkey: iam.session.sso_provider >? iam.sso_provider.provider_code [delete: restrict]
+Ref fk_sso_human: iam.sso_identity.(user_id, user_type) > iam.user_account.(user_id, user_type) [delete: restrict]
+Ref sso_identity_linked_by_fkey: iam.sso_identity.linked_by > iam.user_account.user_id [delete: restrict]
+Ref sso_identity_provider_code_fkey: iam.sso_identity.provider_code > iam.sso_provider.provider_code [delete: restrict]
+Ref sso_provider_updated_by_fkey: iam.sso_provider.updated_by > iam.user_account.user_id [delete: restrict]
+Ref user_account_created_by_fkey: iam.user_account.created_by > iam.user_account.user_id [delete: restrict]
+Ref user_account_status_fkey: iam.user_account.status > iam.dict_user_status.code [delete: restrict]
+Ref user_account_updated_by_fkey: iam.user_account.updated_by > iam.user_account.user_id [delete: restrict]
+Ref user_account_user_type_fkey: iam.user_account.user_type > iam.dict_user_type.code [delete: restrict]
+Ref fk_user_role_human: iam.user_role.(user_id, user_type) > iam.user_account.(user_id, user_type) [delete: restrict]
+Ref user_role_granted_by_fkey: iam.user_role.granted_by > iam.user_account.user_id [delete: restrict]
+Ref user_role_role_id_fkey: iam.user_role.role_id > iam.role.role_id [delete: restrict]
+Ref adaptor_error_raw_message_id_fkey: raw.adaptor_error.raw_message_id > raw.raw_message.raw_message_id [delete: restrict]
+Ref adaptor_error_resolution_fkey: raw.adaptor_error.resolution > raw.dict_error_resolution.code [delete: restrict]
+Ref fk_adaptor_error_resolved_by: raw.adaptor_error.resolved_by >? iam.user_account.user_id [delete: restrict]
+Ref fk_raw_entered_by: raw.raw_message.entered_by >? iam.user_account.user_id [delete: restrict]
+Ref fk_raw_message_source: raw.raw_message.(channel_code, source_address) > stp.channel_source.(channel_code, source_address) [delete: restrict]
+Ref raw_message_adaptor_result_fkey: raw.raw_message.adaptor_result > raw.dict_adaptor_result.code [delete: restrict]
+Ref raw_message_channel_code_fkey: raw.raw_message.channel_code > stp.channel.channel_code [delete: restrict]
+Ref channel_status_fkey: stp.channel.status > stp.dict_channel_status.code [delete: restrict]
+Ref channel_rail_channel_code_fkey: stp.channel_rail.channel_code > stp.channel.channel_code [delete: restrict]
+Ref channel_rail_rail_fkey: stp.channel_rail.rail > stp.dict_rail.code [delete: restrict]
+Ref channel_source_channel_code_fkey: stp.channel_source.channel_code > stp.channel.channel_code [delete: restrict]
+Ref channel_source_status_fkey: stp.channel_source.status > stp.dict_channel_status.code [delete: restrict]
+Ref customer_match_attempt_method_fkey: stp.customer_match_attempt.method > stp.dict_customer_match_method.code [delete: restrict]
+Ref customer_match_attempt_result_fkey: stp.customer_match_attempt.result > stp.dict_customer_match_result.code [delete: restrict]
+Ref customer_match_attempt_txn_id_fkey: stp.customer_match_attempt.txn_id > stp.deposit_transaction.txn_id [delete: restrict]
+Ref fk_attempt_approved_by: stp.customer_match_attempt.approved_by >? iam.user_account.user_id [delete: restrict]
+Ref fk_attempt_customer: stp.customer_match_attempt.customer_id >? customer.customer.customer_id [delete: restrict]
+Ref fk_attempt_entry_customer: stp.customer_match_attempt.(whitelist_entry_id, customer_id) >? customer.whitelist_entry.(entry_id, customer_id) [delete: restrict]
+Ref fk_attempt_matched_by: stp.customer_match_attempt.matched_by > iam.user_account.user_id [delete: restrict]
+Ref fk_attempt_request_people: stp.customer_match_attempt.(approval_request_id, matched_by, approved_by) > iam.approval_request.(request_id, requested_by, decided_by) [delete: restrict]
+Ref customer_match_candidate_attempt_id_fkey: stp.customer_match_candidate.attempt_id > stp.customer_match_attempt.attempt_id [delete: restrict]
+Ref fk_candidate_entry_customer: stp.customer_match_candidate.(whitelist_entry_id, customer_id) > customer.whitelist_entry.(entry_id, customer_id) [delete: restrict]
+Ref deposit_match_match_method_fkey: stp.deposit_match.match_method > stp.dict_match_method.code [delete: restrict]
+Ref deposit_match_match_status_fkey: stp.deposit_match.match_status > stp.dict_match_status.code [delete: restrict]
+Ref deposit_match_rooroo_record_id_fkey: stp.deposit_match.rooroo_record_id > stp.rooroo_record.rooroo_record_id [delete: restrict]
+Ref deposit_match_txn_id_fkey: stp.deposit_match.txn_id > stp.deposit_transaction.txn_id [delete: restrict]
+Ref fk_match_approved_by: stp.deposit_match.approved_by >? iam.user_account.user_id [delete: restrict]
+Ref fk_match_matched_by: stp.deposit_match.matched_by > iam.user_account.user_id [delete: restrict]
+Ref fk_match_request: stp.deposit_match.approval_request_id >? iam.approval_request.request_id [delete: restrict]
+Ref fk_match_request_people: stp.deposit_match.(approval_request_id, matched_by, approved_by) > iam.approval_request.(request_id, requested_by, decided_by) [delete: restrict]
+Ref deposit_transaction_status_fkey: stp.deposit_transaction.status > stp.dict_txn_status.code [delete: restrict]
+Ref deposit_transaction_wc_reason_fkey: stp.deposit_transaction.wc_reason >? stp.dict_wc_reason.code [delete: restrict]
+Ref fk_txn_channel_rail: stp.deposit_transaction.(channel_code, rail) > stp.channel_rail.(channel_code, rail) [delete: restrict]
+Ref fk_txn_customer: stp.deposit_transaction.customer_id >? customer.customer.customer_id [delete: restrict]
+Ref fk_txn_entry_customer: stp.deposit_transaction.(whitelist_entry_id, customer_id) >? customer.whitelist_entry.(entry_id, customer_id) [delete: restrict]
+Ref fk_txn_raw_channel: stp.deposit_transaction.(raw_message_id, channel_code) > raw.raw_message.(raw_message_id, channel_code) [delete: restrict]
+Ref ledger_balance_source_record_id_fkey: stp.ledger_balance.source_record_id >? stp.rooroo_record.rooroo_record_id [delete: restrict]
+Ref fk_call_requested_by: stp.rooroo_call_log.requested_by > iam.user_account.user_id [delete: restrict]
+Ref rooroo_call_log_call_type_fkey: stp.rooroo_call_log.call_type > stp.dict_call_type.code [delete: restrict]
+Ref rooroo_call_log_result_fkey: stp.rooroo_call_log.result > stp.dict_call_result.code [delete: restrict]
+Ref rooroo_call_log_txn_id_fkey: stp.rooroo_call_log.txn_id > stp.deposit_transaction.txn_id [delete: restrict]
+Ref rooroo_connection_updated_by_fkey: stp.rooroo_connection.updated_by > iam.user_account.user_id [delete: restrict]
+Ref rooroo_record_call_id_fkey: stp.rooroo_record.call_id - stp.rooroo_call_log.call_id [delete: restrict]
+Ref rooroo_record_source_fkey: stp.rooroo_record.source > stp.dict_rooroo_source.code [delete: restrict]
+Ref rooroo_session_connection_id_fkey: stp.rooroo_session.connection_id - stp.rooroo_connection.connection_id [delete: restrict]
+Ref fk_history_changed_by: stp.status_history.changed_by > iam.user_account.user_id [delete: restrict]
+Ref status_history_from_status_fkey: stp.status_history.from_status >? stp.dict_txn_status.code [delete: restrict]
+Ref status_history_to_status_fkey: stp.status_history.to_status > stp.dict_txn_status.code [delete: restrict]
+Ref status_history_txn_id_fkey: stp.status_history.txn_id > stp.deposit_transaction.txn_id [delete: restrict]
+Ref status_history_wc_reason_fkey: stp.status_history.wc_reason >? stp.dict_wc_reason.code [delete: restrict]
+
+// ---------------------------------------------------------------- 分组
+TableGroup audit {
+  audit.chain_anchor
+  audit.chain_head
+  audit.dict_event_category
+  audit.dict_event_type
+  audit.dict_outcome
+  audit.event_log
+}
+
+TableGroup iam {
+  iam.approval_policy
+  iam.approval_request
+  iam.dict_approval_mode
+  iam.dict_auth_method
+  iam.dict_permission_group
+  iam.dict_request_status
+  iam.dict_request_type
+  iam.dict_secret_kind
+  iam.dict_session_end_reason
+  iam.dict_user_status
+  iam.dict_user_type
+  iam.ip_allowlist
+  iam.local_credential
+  iam.permission
+  iam.role
+  iam.role_permission
+  iam.secret_registry
+  iam.security_policy
+  iam.session
+  iam.sso_identity
+  iam.sso_provider
+  iam.user_account
+  iam.user_role
+}
+
+TableGroup customer {
+  customer.change_log
+  customer.customer
+  customer.dict_customer_status
+  customer.dict_entry_status
+  customer.dict_entry_type
+  customer.dict_operation_type
+  customer.whitelist_entry
+}
+
+TableGroup raw {
+  raw.adaptor_error
+  raw.dict_adaptor_result
+  raw.dict_error_resolution
+  raw.raw_message
+}
+
+TableGroup stp {
+  stp.channel
+  stp.channel_rail
+  stp.channel_source
+  stp.customer_match_attempt
+  stp.customer_match_candidate
+  stp.deposit_match
+  stp.deposit_transaction
+  stp.dict_call_result
+  stp.dict_call_type
+  stp.dict_channel_status
+  stp.dict_customer_match_method
+  stp.dict_customer_match_result
+  stp.dict_match_method
+  stp.dict_match_status
+  stp.dict_rail
+  stp.dict_rooroo_source
+  stp.dict_txn_status
+  stp.dict_wc_reason
+  stp.ledger_balance
+  stp.rooroo_call_log
+  stp.rooroo_connection
+  stp.rooroo_record
+  stp.rooroo_session
+  stp.status_history
+}
