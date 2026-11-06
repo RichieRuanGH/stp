@@ -8,10 +8,12 @@ import { WhitelistService } from '../customers/whitelist.service';
 import type { CreateWhitelistEntryDto } from '../customers/whitelist.dto';
 import { toDepositResponse, type DepositResponse } from './deposit-response';
 import {
+  listChannels,
   listDeposits,
   listHistory,
   listWaitingConfirm,
   stageCounts,
+  type ChannelRow,
   type DepositFilter,
   type HistoryRow,
   type StageCounts,
@@ -41,6 +43,10 @@ export class DepositsService {
     const { rows, total } = await listWaitingConfirm(this.db, filter);
     const now = new Date();
     return { rows: rows.map((r) => toDepositResponse(r, now)), total };
+  }
+
+  async channels(): Promise<readonly ChannelRow[]> {
+    return listChannels(this.db);
   }
 
   async counts(): Promise<StageCounts> {

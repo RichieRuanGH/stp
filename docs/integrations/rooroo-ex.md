@@ -223,7 +223,8 @@ Integral last reported, `as_of` (when it said so) and `source`. There are two wa
 
 1. **From a transfer's answer.** Each confirmed credit (`source = DEPOSIT`) replaces the row with the
    `balance` / `available` in the answer and names the `rooroo_record` it came from. A debit will do the
-   same (`WITHDRAWAL`) — the client has `withdraw`, but no flow calls it yet.
+   same (`WITHDRAWAL`): the withdrawal flow (`modules/withdrawals/`) writes the balance from a confirmed
+   debit's answer, with no `rooroo_record` (a debit has none; the table's check allows it).
 2. **From a refresh** (`source = REFRESH`). The Customers page's "Refresh balances" button calls
    `POST /api/v1/customers/refresh-balances`, which asks Integral `GET /fxiapi/account/v1/cptyOrgAccountCcyBalances`
    (`providerOrg`, `cptyOrg`; read-only) once per customer organisation, and keeps only the accounts we hold.
@@ -345,8 +346,11 @@ Answered by the saved responses: what a transfer returns on success and refusal 
 
 ## 10. Not built yet
 
-- A withdrawal (下分) business flow. The client's `withdraw()` exists and is tested; there are no
-  withdrawal tables, approvals or pages (decided 2026-10-09).
+- The withdrawal (下分) flow is built (2026-11-05): `docs/PROJECT_OVERVIEW.md` §5.11 and the design in
+  `docs/superpowers/specs/2026-11-05-withdrawal-manual-entry-design.md`. It has its own tables, because
+  `stp.rooroo_call_log` and `stp.rooroo_record` point at deposits. An outcome that is not a known refusal
+  is `NEEDS_REVIEW` and is never resent; a person checks Integral and resolves it in the console. Not
+  built: the external payout of the money (how it reaches the customer's bank or chain address).
 - The operator actions on a stuck credit: confirm an unconfirmed one, and safely retry or settle
   an unknown one (Waiting Confirm "manual confirm").
 - A contract test against the sandbox: needs credentials.

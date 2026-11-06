@@ -39,8 +39,7 @@ describe('ManualEntryPage — review findings', () => {
   it('says the sender account must be chosen when a fiat entry has none', async () => {
     const user = userEvent.setup();
     mount();
-    await user.type(screen.getByLabelText(/Transaction ID/), 'T1');
-    await user.type(screen.getByLabelText(/Asset or currency/), 'AUD');
+    await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), 'T1');
     await user.type(screen.getByLabelText(/Gross amount/), '100');
     await user.click(screen.getByRole('button', { name: /Save deposit/ }));
     expect(
@@ -95,8 +94,7 @@ describe('ManualEntryPage — review findings', () => {
     });
     const user = userEvent.setup();
     mount();
-    await user.type(screen.getByLabelText(/Transaction ID/), '  OPS-1  ');
-    await user.type(screen.getByLabelText(/Asset or currency/), 'AUD');
+    await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), '  OPS-1  ');
     await user.type(screen.getByLabelText(/Gross amount/), '0.000000000000000001');
     await chooseSender(user);
     await user.click(screen.getByRole('button', { name: /Save deposit/ }));
@@ -136,8 +134,7 @@ describe('ManualEntryPage — review findings', () => {
     const user = userEvent.setup();
     mount();
     await user.click(screen.getByRole('radio', { name: /Crypto/ }));
-    await user.type(screen.getByLabelText(/Transaction ID/), 'OPS-1');
-    await user.type(screen.getByLabelText(/Asset or currency/), 'USDT_TRX');
+    await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), 'OPS-1');
     await user.type(screen.getByLabelText(/Gross amount/), '25');
     await chooseSender(user, CRYPTO_ENTRY);
     await user.type(screen.getByLabelText(/Transaction hash/), 'a3f1c0de9b');

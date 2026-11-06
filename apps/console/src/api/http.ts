@@ -72,6 +72,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     code?: string;
     message?: string;
     requestId?: string;
+    details?: Record<string, unknown>;
   } | null;
 
   // Announced, then still thrown: the caller gets its rejection either way, so a page that
@@ -85,19 +86,29 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     body?.code ?? 'UNEXPECTED_ERROR',
     body?.message ?? `The server returned ${response.status}.`,
     body?.requestId ?? null,
+    body?.details ?? null,
   );
 }
 
 export const api = {
   get: <T>(path: string) => call<T>(path),
-  post: <T>(path: string, body?: unknown, options?: { idempotencyKey?: string }) =>
+  post: <T>(
+    path: string,
+    body?: unknown,
+    options?: { idempotencyKey?: string; headers?: Record<string, string> },
+  ) =>
     call<T>(path, {
       method: 'POST',
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       // Lets the API tell a double-click apart from a second deliberate attempt, and answer
       // the first with the deposit already created instead of a conflict.
-      ...(options?.idempotencyKey
-        ? { headers: { 'idempotency-key': options.idempotencyKey } }
+      ...(options?.idempotencyKey || options?.headers
+        ? {
+            headers: {
+              ...options.headers,
+              ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
+            },
+          }
         : {}),
     }),
   /**
@@ -114,7 +125,9 @@ export const api = {
    */
   put: <T>(path: string, body: unknown) =>
     call<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
-  delete: <T>(path: string) => call<T>(path, { method: 'DELETE' }),
+  /** `keepalive` lets the request outlive the page, for releasing something as the tab closes. */
+  delete: <T>(path: string, options?: { keepalive?: boolean }) =>
+    call<T>(path, { method: 'DELETE', ...(options?.keepalive ? { keepalive: true } : {}) }),
 };
 
 /** Turns a filter object into a query string, dropping anything empty. */

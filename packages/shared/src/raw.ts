@@ -30,3 +30,7 @@ export const MANUAL_CHANNEL = 'MANUAL';
 
 /** `stp.channel_source` for deposits an operator types into the console. */
 export const CONSOLE_SOURCE = 'CONSOLE';
+
+/** The Zai channel and its one webhook source (`stp.channel`, `stp.channel_source`). */
+export const ZAI_CHANNEL = 'ZAI';
+export const ZAI_WEBHOOK_SOURCE = 'ZAI_WEBHOOK';

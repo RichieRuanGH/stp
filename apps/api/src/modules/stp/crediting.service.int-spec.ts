@@ -177,6 +177,29 @@ describe('CreditingService', () => {
     expect(balance.rooroo_deposit_id).toMatch(/^\d+$/);
   });
 
+  it("freezes the customer's account once a deposit has been credited to it", async () => {
+    // Money that moved against one account must not silently follow a correction to another.
+    scenario = 'success';
+    const txnId = await matchedDeposit('cr-frozen');
+    await creditAll(txnId);
+    expect((await depositOf(txnId)).status).toBe('DONE');
+
+    const { customer_id: customerId } = await db
+      .selectFrom('stp.deposit_transaction')
+      .select('customer_id')
+      .where('txn_id', '=', txnId)
+      .executeTakeFirstOrThrow();
+    if (!customerId) throw new Error('a credited deposit has a customer');
+
+    await expect(
+      db
+        .updateTable('customer.customer')
+        .set({ ledger_cpty_account: uniqueId('too-late') })
+        .where('customer_id', '=', customerId)
+        .execute(),
+    ).rejects.toMatchObject({ constraint: 'customer_ledger_in_use' });
+  });
+
   it('does not compare the currency Integral booked: an accepted credit is Done', async () => {
     // Integral echoes no amount, and the currency it reports is not checked against anything
     // (the mismatch reason was dropped 2026-10-15). The answer is stored; the status is its.

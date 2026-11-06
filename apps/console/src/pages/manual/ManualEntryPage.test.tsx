@@ -63,9 +63,12 @@ describe('ManualEntryPage', () => {
     expect(screen.getByText(/fee is not deducted/)).toBeInTheDocument();
   });
 
-  it('offers no asset dropdown, because assets are free text', () => {
+  it('shows the asset as text that follows the sender account, never as a control', () => {
+    // One whitelist entry is one asset, so choosing the account chooses the asset.
     mount();
-    expect(screen.getByLabelText(/Asset or currency/).tagName.toLowerCase()).toBe('input');
+    expect(screen.queryByRole('textbox', { name: /Asset or currency/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /Asset or currency/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId('asset-value')).toHaveTextContent('Choose a sender account above');
   });
 
   it('uses a text input for the amount, never type=number', () => {
@@ -79,8 +82,9 @@ describe('ManualEntryPage', () => {
   it('starts on fiat and asks to choose the sender account from the whitelist, not to type it', () => {
     mount();
     expect(screen.getByLabelText(/Sender account/).tagName.toLowerCase()).toBe('select');
-    expect(screen.queryByLabelText(/Institution code/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Account number/)).not.toBeInTheDocument();
+    // The picker has an Institution code FILTER (a dropdown); there is no field to type one into.
+    expect(screen.queryByRole('textbox', { name: /Institution code/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Account number/ })).not.toBeInTheDocument();
   });
 
   it('offers a fuzzy search and filters in front of the account dropdown', () => {
@@ -120,8 +124,7 @@ describe('ManualEntryPage', () => {
   it('rejects an amount in scientific notation at the form level', async () => {
     const user = userEvent.setup();
     mount();
-    await user.type(screen.getByLabelText(/Transaction ID/), 'OPS-1');
-    await user.type(screen.getByLabelText(/Asset or currency/), 'AUD');
+    await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), 'OPS-1');
     await user.type(screen.getByLabelText(/Gross amount/), '1e3');
     await user.click(screen.getByRole('button', { name: /Save deposit/ }));
     expect(await screen.findByText(/plain decimal amount/)).toBeInTheDocument();
@@ -133,8 +136,7 @@ describe('ManualEntryPage', () => {
     transactionId: string,
     amount: string,
   ): Promise<void> {
-    await user.type(screen.getByLabelText(/Transaction ID/), transactionId);
-    await user.type(screen.getByLabelText(/Asset or currency/), 'AUD');
+    await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), transactionId);
     await user.type(screen.getByLabelText(/Gross amount/), amount);
     await chooseSender(user);
     await user.click(screen.getByRole('button', { name: /Save deposit/ }));
@@ -188,8 +190,9 @@ describe('ManualEntryPage', () => {
     await enterDeposit(user, 'OPS-4', '99.50');
     await screen.findByRole('status');
 
-    expect(screen.getByLabelText(/Transaction ID/)).toHaveValue('');
-    expect(screen.getByLabelText(/Asset or currency/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Transaction ID(?! source)/)).toHaveValue('');
+    // Back to "choose an account": the asset is not carried over to the next deposit.
+    expect(screen.getByTestId('asset-value')).toHaveTextContent('Choose a sender account above');
     expect(screen.getByLabelText(/Gross amount/)).toHaveValue('');
     // The arrival time keeps a usable default rather than emptying a required field.
     expect(screen.getByLabelText(/Arrived at/)).not.toHaveValue('');
@@ -223,7 +226,7 @@ describe('ManualEntryPage', () => {
     mount();
     await enterDeposit(user, 'OPS-5', '99.50');
     await screen.findByRole('alert');
-    expect(screen.getByLabelText(/Transaction ID/)).toHaveValue('OPS-5');
+    expect(screen.getByLabelText(/^Transaction ID(?! source)/)).toHaveValue('OPS-5');
   });
 
   it('shows the API wording when the entry is kept but not understood', async () => {
@@ -257,7 +260,7 @@ describe('ManualEntryPage', () => {
   it('renders in Chinese', async () => {
     window.localStorage.setItem('stp-lang', 'zh');
     mount();
-    expect(screen.getByLabelText(/交易号/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^交易号(?!来源)/)).toBeInTheDocument();
     expect(screen.getByLabelText(/总金额/)).toBeInTheDocument();
     expect(screen.getByText(/去重键/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /保存入金/ })).toBeInTheDocument();

@@ -17,6 +17,7 @@ const ts = ['ts-jest', { tsconfig: '<rootDir>/tsconfig.json' }];
 const moduleNameMapper = {
   '^@stp/shared$': '<rootDir>/../../packages/shared/src/index.ts',
   '^@stp/rooroo-ex-client$': '<rootDir>/../../packages/rooroo-ex-client/src/index.ts',
+  '^@stp/zai-client$': '<rootDir>/../../packages/zai-client/src/index.ts',
 };
 
 /** @type {import('jest').Config} */

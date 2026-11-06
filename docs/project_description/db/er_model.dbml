@@ -1,5 +1,5 @@
 // STP 数据库 ER 模型（DBML）
-// 生成日期 2026-10-19；来源：db/migrations 全部迁移依次执行后的最新结构
+// 生成日期 2026-10-21；来源：db/migrations 全部迁移依次执行后的最新结构
 // 可粘贴到 https://dbdiagram.io/d 查看；关系只写外键（含复合外键）；外键列本身唯一（含主键即外键）的写成一对一（-），其余为多对一（>）；外键列全部可空的写成可选（-? / >?，表示 0 或 1 个上级）。
 // 约定：主键 pk；唯一约束 unique；部分唯一索引与表达式索引在 indexes 中；检查约束见表的 Note。
 
@@ -43,6 +43,14 @@ Table audit.dict_event_category {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 4 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - AUTH | Login and access | Logins, logouts, failed logins, lockouts, session ends, access denied
+  - DATA_CHANGE | Data change | Every create/update/disable and approval decision, with before and after
+  - DATA_VIEW | Sensitive view | Opening unmasked whitelist data, raw messages, exports, audit searches
+  - SYSTEM | System and API | Webhooks received, RooRoo calls, matcher runs (summary; full bodies stay in raw/stp)
+  '''
 }
 
 Table audit.dict_event_type {
@@ -59,6 +67,40 @@ Table audit.dict_event_type {
   }
 
   Note: '''
+  字典值（共 32 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - LOGIN_SUCCEEDED | Login succeeded | Session created | category="AUTH" | human_only=true
+  - LOGIN_FAILED | Login failed | Wrong password, wrong TOTP code, unknown user or SSO error | category="AUTH" | human_only=true
+  - ACCOUNT_LOCKED | Account locked | Too many failed logins | category="AUTH" | human_only=true
+  - LOGOUT | Logout | User logged out | category="AUTH" | human_only=true
+  - SESSION_ENDED | Session ended | Timeout, replaced, revoked; reason in detail | category="AUTH" | human_only=true
+  - ACCESS_DENIED | Access denied | Request refused: missing permission, IP not allowed, etc. | category="AUTH" | human_only=true
+  - PASSWORD_CHANGED | Password changed | User changed their own password | category="AUTH" | human_only=true
+  - TOTP_ENROLLED | TOTP enrolled | User set up their authenticator app | category="AUTH" | human_only=true
+  - RECORD_CREATED | Record created | A row was created; after_data holds it | category="DATA_CHANGE" | human_only=false
+  - RECORD_UPDATED | Record updated | A row was changed; before_data and after_data hold it | category="DATA_CHANGE" | human_only=false
+  - RECORD_DISABLED | Record disabled | A customer, entry, user, channel or IP range was disabled | category="DATA_CHANGE" | human_only=false
+  - RECORD_DELETED | Record deleted | A role permission, role grant or IP range was removed; before_data holds it | category="DATA_CHANGE" | human_only=true
+  - APPROVAL_REQUESTED | Approval requested | A maker-checker request was submitted | category="DATA_CHANGE" | human_only=true
+  - APPROVAL_APPROVED | Approval approved | A second person approved; the change was applied | category="DATA_CHANGE" | human_only=true
+  - APPROVAL_REJECTED | Approval rejected | A second person rejected the request | category="DATA_CHANGE" | human_only=true
+  - APPROVAL_CANCELLED | Approval cancelled | The requester withdrew the request | category="DATA_CHANGE" | human_only=true
+  - APPROVAL_EXPIRED | Approval expired | Nobody decided before the expiry | category="DATA_CHANGE" | human_only=false
+  - CREDENTIAL_RESET | Credential reset | An admin reset a user's password or TOTP | category="DATA_CHANGE" | human_only=true
+  - ROLE_GRANTED | Role granted | A role was given to a user | category="DATA_CHANGE" | human_only=true
+  - ROLE_REVOKED | Role revoked | A role was taken from a user | category="DATA_CHANGE" | human_only=true
+  - DEPOSIT_STATUS_SET | Deposit status set | An operator or the system changed a deposit status | category="DATA_CHANGE" | human_only=false
+  - SECRET_ROTATED | Secret rotated | A third-party credential got a new version in the secret manager; never the value | category="DATA_CHANGE" | human_only=false
+  - DEPOSIT_MANUAL_ENTERED | Manual deposit entered | An operator entered a deposit in the console (MANUAL channel); after_data holds the form | category="DATA_CHANGE" | human_only=true
+  - MAKER_CHECKER_SETTING_CHANGED | Approval setting changed | An admin switched an action between log only and dual approval | category="DATA_CHANGE" | human_only=true
+  - SENSITIVE_VIEWED | Sensitive data viewed | Unmasked whitelist data or a raw message was opened | category="DATA_VIEW" | human_only=true
+  - DATA_EXPORTED | Data exported | A list was exported; filter and row count in detail | category="DATA_VIEW" | human_only=true
+  - WHITELIST_ACCOUNT_SHARED | Whitelist account shared | An operator confirmed a whitelist entry for an account another customer already uses; detail holds the other customers and the reason | category="DATA_CHANGE" | human_only=true
+  - AUDIT_SEARCHED | Audit log searched | Someone searched or exported the audit log | category="DATA_VIEW" | human_only=true
+  - WEBHOOK_RECEIVED | Webhook received | A channel push was accepted, discarded as duplicate, or rejected | category="SYSTEM" | human_only=false
+  - ROOROO_CALLED | RooRoo API called | A RooRoo call was made; links to stp.rooroo_call_log | category="SYSTEM" | human_only=false
+  - MATCH_RUN | Matcher run | One matcher cycle: counts picked, matched, sent to Waiting Confirm | category="SYSTEM" | human_only=false
+  - SYSTEM_ERROR | System error | An unexpected error in a background job | category="SYSTEM" | human_only=false
+
   检查约束：
   - dict_event_type_code_check: CHECK ((code ~ '^[A-Z][A-Z0-9_]{2,63}$'::text))
   '''
@@ -69,6 +111,13 @@ Table audit.dict_outcome {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 3 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - SUCCESS | Success | The action happened
+  - DENIED | Denied | Refused by authentication or authorization
+  - FAILED | Failed | Allowed but failed (validation, downstream error)
+  '''
 }
 
 Table audit.event_log {
@@ -181,6 +230,14 @@ Table customer.dict_customer_status {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 4 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - ACTIVE | Active | Deposits can be matched to this customer
+  - SUSPENDED | Suspended | Matches go to Waiting Confirm instead of RooRoo
+  - CLOSED | Closed | No longer a customer; kept for history
+  - DELETED | Deleted | Closed and past the retention time; removed from lists, kept for history
+  '''
 }
 
 Table customer.dict_entry_status {
@@ -188,6 +245,12 @@ Table customer.dict_entry_status {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - ACTIVE | Active | Used for matching
+  - DISABLED | Disabled | Not used for matching; kept for history
+  '''
 }
 
 Table customer.dict_entry_type {
@@ -195,6 +258,12 @@ Table customer.dict_entry_type {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - FIAT_ACCOUNT | Fiat account | Bank account in one of the formats in customer.account_scheme
+  - CRYPTO_ADDRESS | Crypto address | Wallet address + network, optional tag/memo
+  '''
 }
 
 Table customer.dict_operation_type {
@@ -202,6 +271,14 @@ Table customer.dict_operation_type {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 4 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - CREATE | Create | Record created in the console
+  - UPDATE | Update | One or more fields changed
+  - DISABLE | Disable | Status set to DISABLED / SUSPENDED / CLOSED
+  - ENABLE | Enable | Status set back to ACTIVE
+  '''
 }
 
 Table customer.whitelist_entry {
@@ -316,6 +393,12 @@ Table iam.dict_approval_mode {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - LOG_ONLY | Log only | The change applies at once; it is recorded in change_log and the audit log
+  - DUAL_APPROVAL | Dual approval | The change applies only after a second person approves the request
+  '''
 }
 
 Table iam.dict_auth_method {
@@ -323,6 +406,12 @@ Table iam.dict_auth_method {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - SSO | Company SSO | OpenID Connect login through the company identity provider; MFA enforced there
+  - LOCAL | Local | Username + password + TOTP code, managed by the middleware
+  '''
 }
 
 Table iam.dict_permission_group {
@@ -330,6 +419,15 @@ Table iam.dict_permission_group {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 5 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - DEPOSIT | Deposits | Deposit list, Waiting Confirm handling, manual confirm
+  - CUSTOMER | Customers | Customers and whitelist entries
+  - INBOUND | Inbound data | Raw messages, adaptor errors, channels
+  - ADMIN | Administration | Users, roles, security policy
+  - AUDIT | Audit | Audit log
+  '''
 }
 
 Table iam.dict_request_status {
@@ -338,6 +436,15 @@ Table iam.dict_request_status {
   description text [not null]
   is_final boolean [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 5 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - PENDING | Pending | Waiting for a second person | is_final=false
+  - APPROVED | Approved | Approved by a second person and applied | is_final=true
+  - REJECTED | Rejected | Rejected by a second person; nothing changed | is_final=true
+  - CANCELLED | Cancelled | Withdrawn by the requester; nothing changed | is_final=true
+  - EXPIRED | Expired | Not decided within the policy expiry; nothing changed | is_final=true
+  '''
 }
 
 Table iam.dict_request_type {
@@ -352,6 +459,21 @@ Table iam.dict_request_type {
     approve_permission [name: 'ix_request_type_approve_perm']
     maker_permission [name: 'ix_request_type_maker_perm']
   }
+
+  Note: '''
+  字典值（共 11 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - CUSTOMER_CREATE | New customer | Create a customer (sets the RooRoo user ID credits go to) | maker_permission="CUSTOMER_EDIT" | approve_permission="CUSTOMER_APPROVE"
+  - CUSTOMER_UPDATE | Change customer | Change customer name or RooRoo user ID, or re-enable | maker_permission="CUSTOMER_EDIT" | approve_permission="CUSTOMER_APPROVE"
+  - WHITELIST_CREATE | New whitelist entry | Add a bank account or wallet address to a customer | maker_permission="CUSTOMER_EDIT" | approve_permission="CUSTOMER_APPROVE"
+  - WHITELIST_UPDATE | Change whitelist | Change a whitelist entry, or re-enable a disabled one | maker_permission="CUSTOMER_EDIT" | approve_permission="CUSTOMER_APPROVE"
+  - DEPOSIT_ASSIGN_CUSTOMER | Assign customer | Set the customer of a deposit the matcher could not match | maker_permission="DEPOSIT_RESOLVE" | approve_permission="DEPOSIT_APPROVE"
+  - MANUAL_CONFIRM | Manual confirm | Link a Waiting Confirm deposit to a RooRoo record by its data ID | maker_permission="DEPOSIT_RESOLVE" | approve_permission="DEPOSIT_APPROVE"
+  - USER_CREATE | New user | Create a console user (and their login method) | maker_permission="USER_MANAGE" | approve_permission="USER_MANAGE"
+  - USER_REACTIVATE | Re-enable user | Set a disabled user back to active | maker_permission="USER_MANAGE" | approve_permission="USER_MANAGE"
+  - ROLE_GRANT | Grant role | Give a role to a user | maker_permission="USER_MANAGE" | approve_permission="USER_MANAGE"
+  - CREDENTIAL_RESET | Password Reset | Reset a user's password or TOTP, or link an SSO identity | maker_permission="USER_MANAGE" | approve_permission="USER_MANAGE"
+  - MANUAL_ENTRY | Manual transaction | Enter a transaction by hand (a deposit now; withdrawals when they exist) | maker_permission="DEPOSIT_MANUAL_ENTRY" | approve_permission="DEPOSIT_APPROVE"
+  '''
 }
 
 Table iam.dict_secret_kind {
@@ -359,6 +481,16 @@ Table iam.dict_secret_kind {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 6 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - WEBHOOK_SIGNING | Webhook signing secret | Shared HMAC secret or provider public key used to verify inbound pushes
+  - API_KEY | API key | Key or client secret we send when calling a provider (e.g. RooRoo)
+  - API_PRIVATE_KEY | API private key | Private key we sign requests with (e.g. Fireblocks API user)
+  - SSO_CLIENT | SSO client credential | Client secret or private key for the company identity provider
+  - ENCRYPTION_KEY | Encryption key | Password pepper, TOTP data key; held in the KMS, never exported
+  - DB_CREDENTIAL | Database credential | Login of the application or migration database role
+  '''
 }
 
 Table iam.dict_session_end_reason {
@@ -366,6 +498,17 @@ Table iam.dict_session_end_reason {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 7 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - LOGOUT | Logout | User logged out
+  - IDLE_TIMEOUT | Idle timeout | No activity for longer than the policy idle timeout
+  - ABSOLUTE_TIMEOUT | Absolute timeout | Session reached the policy maximum lifetime
+  - REPLACED | Replaced | User logged in again elsewhere (single-session policy)
+  - REVOKED | Revoked by admin | An admin ended the session
+  - USER_DISABLED | User disabled | User was disabled or lost all roles
+  - IP_NOT_ALLOWED | IP not allowed | Request came from an address outside the allowlist
+  '''
 }
 
 Table iam.dict_user_status {
@@ -373,6 +516,12 @@ Table iam.dict_user_status {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - ACTIVE | Active | Can log in
+  - DISABLED | Disabled | Cannot log in; kept so history still names the user
+  '''
 }
 
 Table iam.dict_user_type {
@@ -380,6 +529,12 @@ Table iam.dict_user_type {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - HUMAN | Human | An operations staff member who logs in to the console
+  - SYSTEM | System | The single SYSTEM actor for automated work; can never log in
+  '''
 }
 
 Table iam.ip_allowlist {
@@ -697,6 +852,14 @@ Table raw.dict_adaptor_result {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 4 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - RECEIVED | Received | Stored; adaptor has not converted it yet
+  - CONVERTED | Converted | Adaptor produced a unified message and an stp record
+  - PARSE_FAILED | Parse failed | Adaptor could not extract the core fields; see raw.adaptor_error
+  - IGNORED | Ignored | Valid message that is not a completed deposit (e.g. crypto pending status, status ping)
+  '''
 }
 
 Table raw.dict_error_resolution {
@@ -704,6 +867,13 @@ Table raw.dict_error_resolution {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 3 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - OPEN | Open | Waiting for an operator or an adaptor fix
+  - REPROCESSED | Reprocessed | Sent through the adaptor again after a fix
+  - IGNORED | Ignored | Checked by an operator and closed without processing
+  '''
 }
 
 Table raw.raw_message {
@@ -928,6 +1098,13 @@ Table stp.dict_call_result {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 3 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - SUCCESS | Success | RooRoo accepted the call
+  - RETRYABLE | Retryable | Timeout, 5xx or rate limit; will be retried
+  - FATAL | Fatal | Rejected; no retry, record goes to Waiting Confirm
+  '''
 }
 
 Table stp.dict_call_type {
@@ -935,6 +1112,13 @@ Table stp.dict_call_type {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 3 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - CREATE_DEPOSIT | Create deposit | RooRoo deposit API (step 7)
+  - CONFIRM_DEPOSIT | Confirm deposit | RooRoo confirm API; response is Roo Confirm (step 8)
+  - QUERY_DEPOSIT | Query deposit | RooRoo query by data ID during manual confirm
+  '''
 }
 
 Table stp.dict_channel_status {
@@ -942,6 +1126,12 @@ Table stp.dict_channel_status {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - ACTIVE | Active | Pushes are accepted and processed
+  - DISABLED | Disabled | Pushes are rejected by the adaptor; no new data
+  '''
 }
 
 Table stp.dict_customer_match_method {
@@ -949,6 +1139,12 @@ Table stp.dict_customer_match_method {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - AUTO | Automatic | Match Engine compared sender keys with the whitelist
+  - MANUAL | Manual | Operator assigned the customer; a second person approved it when the setting is dual approval
+  '''
 }
 
 Table stp.dict_customer_match_result {
@@ -956,6 +1152,14 @@ Table stp.dict_customer_match_result {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 4 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - MATCHED | Matched | Exactly one customer chosen
+  - NO_MATCH | No customer found | No active whitelist entry has any of the sender keys
+  - MULTIPLE_CUSTOMERS | More than one customer | Sender keys hit active entries of different customers
+  - CUSTOMER_SUSPENDED | Customer suspended or closed | One customer found but not active; needs an operator decision
+  '''
 }
 
 Table stp.dict_match_method {
@@ -963,6 +1167,12 @@ Table stp.dict_match_method {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - AUTO | Automatic | Matched by the Match Engine from the confirm response
+  - MANUAL | Manual | Operator entered a RooRoo data ID in the console
+  '''
 }
 
 Table stp.dict_match_status {
@@ -970,6 +1180,12 @@ Table stp.dict_match_status {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - MATCHED | Matched | RooRoo record agrees with the deposit; deposit can be Done
+  - MISMATCH | Mismatch | RooRoo record differs from the deposit (see mismatch_fields)
+  '''
 }
 
 Table stp.dict_rail {
@@ -977,6 +1193,12 @@ Table stp.dict_rail {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - FIAT | Fiat | Bank transfer deposit (account number, BSB, reference)
+  - CRYPTO | Crypto | On-chain deposit (address, network, tag)
+  '''
 }
 
 Table stp.dict_rooroo_source {
@@ -984,6 +1206,13 @@ Table stp.dict_rooroo_source {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 3 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - CONFIRM_RESPONSE | Confirm response | Roo Confirm returned by the confirm API (step 8)
+  - MANUAL_QUERY | Manual query | Returned by the query API for an ID an operator entered
+  - TRANSFER_RESPONSE | Transfer response | The answer to the deposit call itself: Integral confirms a credit in the same call
+  '''
 }
 
 Table stp.dict_txn_status {
@@ -992,6 +1221,15 @@ Table stp.dict_txn_status {
   description text [not null]
   is_final boolean [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 5 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - NEW | New | Inserted from a unified message; waiting for the match run | is_final=false
+  - PROCESSING | Processing | Claimed by the Match Engine | is_final=false
+  - WAITING_CONFIRM | Waiting Confirm | An error occurred; an operator must act (see wc_reason) | is_final=false
+  - DONE | Done | Credited and confirmed on RooRoo, or matched manually | is_final=true
+  - FAILED | Failed | Closed without crediting; rarely used | is_final=true
+  '''
 }
 
 Table stp.dict_wc_reason {
@@ -999,6 +1237,15 @@ Table stp.dict_wc_reason {
   name text [not null]
   description text [not null]
   sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 5 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - NO_CUSTOMER_MATCH | Customer not matched | No active whitelist entry matches the sender details
+  - ROOROO_DEPOSIT_FAILED | RooRoo deposit failed | Create-deposit call still failing after retries
+  - OTHER | Other | Any other error; see status_history.note
+  - MULTIPLE_CUSTOMERS | Matches more than one customer | The sender details match active whitelist entries of different customers
+  - CUSTOMER_SUSPENDED | Customer suspended or closed | Exactly one customer matched, but that customer is suspended or closed
+  '''
 }
 
 Table stp.ledger_balance {

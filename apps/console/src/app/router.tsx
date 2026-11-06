@@ -16,6 +16,8 @@ import { RooRooConnectionPage } from '../pages/rooroo/RooRooConnectionPage';
 import { UsersPage } from '../pages/users/UsersPage';
 import { WaitingConfirmPage } from '../pages/waiting/WaitingConfirmPage';
 import { WhitelistPage } from '../pages/whitelist/WhitelistPage';
+import { WithdrawalEntryPage } from '../pages/withdrawals/WithdrawalEntryPage';
+import { WithdrawalsPage } from '../pages/withdrawals/WithdrawalsPage';
 import { AppShell } from './AppShell';
 import { RequireAuth } from './RequireAuth';
 
@@ -31,6 +33,8 @@ const PAGES: Readonly<Record<string, ReactNode>> = {
   customers: <CustomersPage />,
   whitelist: <WhitelistPage />,
   rooroo: <RooRooConnectionPage />,
+  'wd-manual': <WithdrawalEntryPage />,
+  'wd-tx': <WithdrawalsPage />,
   approvals: <ApprovalsPage />,
   users: <UsersPage />,
   roles: <RolesPage />,

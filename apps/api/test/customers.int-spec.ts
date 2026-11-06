@@ -338,14 +338,14 @@ describe('GET /customers/counts', () => {
     await patch(b.body.customerId as string, { status: 'SUSPENDED' }).expect(200);
 
     const res = await counts(`?search=${encodeURIComponent(tag)}`).expect(200);
-    expect(res.body).toEqual({ ACTIVE: 1, SUSPENDED: 1, CLOSED: 0 });
+    expect(res.body).toEqual({ ACTIVE: 1, SUSPENDED: 1, CLOSED: 0, DELETED: 0 });
   });
 
   it('answers with every status present, including the ones at zero', async () => {
     // The page draws a tab per status whether or not anyone is in it. A count map missing
     // CLOSED would render as a blank rather than a zero, which reads as "unknown".
     const res = await counts().expect(200);
-    expect(Object.keys(res.body).sort()).toEqual(['ACTIVE', 'CLOSED', 'SUSPENDED']);
+    expect(Object.keys(res.body).sort()).toEqual(['ACTIVE', 'CLOSED', 'DELETED', 'SUSPENDED']);
   });
 
   it('narrows to the same search the list uses, so the tabs agree with the rows', async () => {
@@ -367,7 +367,7 @@ describe('GET /customers/counts', () => {
 
   it('treats a percent sign in the search as a character, not a wildcard', async () => {
     const res = await counts('?search=%25').expect(200);
-    expect(res.body).toEqual({ ACTIVE: 0, SUSPENDED: 0, CLOSED: 0 });
+    expect(res.body).toEqual({ ACTIVE: 0, SUSPENDED: 0, CLOSED: 0, DELETED: 0 });
   });
 
   it('lets a viewer read, since CUSTOMER_VIEW is enough', async () => {

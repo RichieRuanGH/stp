@@ -5,6 +5,7 @@ import {
   CSRF_EXEMPT_METHODS,
   CSRF_HEADER,
   PUBLIC_OPENAPI_EXTENSION,
+  WEBHOOK_OPENAPI_EXTENSION,
 } from '../../modules/auth/session.guard';
 
 /** Where the reading page is served; the document is beside it as JSON and as YAML. */
@@ -83,7 +84,11 @@ function applyAccessRules(doc: OpenAPIObject): OpenAPIObject {
     for (const [method, value] of Object.entries(item)) {
       if (!isOperation(method, value)) continue;
       // The marker is read and dropped: it is our convention, not something a reader needs.
-      const { [PUBLIC_OPENAPI_EXTENSION]: isPublic, ...rest } = value as Operation;
+      const {
+        [PUBLIC_OPENAPI_EXTENSION]: isPublic,
+        [WEBHOOK_OPENAPI_EXTENSION]: isWebhook,
+        ...rest
+      } = value as Operation;
       const op: Operation = rest;
       item[method] = op;
 
@@ -92,7 +97,7 @@ function applyAccessRules(doc: OpenAPIObject): OpenAPIObject {
         op.security = [];
       }
 
-      if (!CSRF_EXEMPT_METHODS.includes(method.toUpperCase())) {
+      if (isWebhook !== true && !CSRF_EXEMPT_METHODS.includes(method.toUpperCase())) {
         const params = op.parameters ?? [];
         const already = params.some(
           (p) => (p as { name?: string; in?: string }).name === CSRF_HEADER,

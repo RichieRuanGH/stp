@@ -51,7 +51,7 @@ describe('NavRail', () => {
       'href',
       '/deposits',
     );
-    expect(screen.getByRole('link', { name: /Manual entry/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Deposit manual entry/ })).toHaveAttribute(
       'href',
       '/deposits/manual',
     );
@@ -74,28 +74,31 @@ describe('NavRail', () => {
 
   it('tags reserved items as planned', () => {
     mount();
+    const fx = screen.getByRole('link', { name: /Exchange orders/ });
+    expect(within(fx).getByText('Planned')).toBeInTheDocument();
+    // A page that is built is not tagged.
     const wd = screen.getByRole('link', { name: /Withdrawal transactions/ });
-    expect(within(wd).getByText('Planned')).toBeInTheDocument();
+    expect(within(wd).queryByText('Planned')).not.toBeInTheDocument();
   });
 
   it('collapses a group, hides its items, and persists the collapse', async () => {
     const user = userEvent.setup();
-    mount();
-    const header = screen.getByRole('button', { name: /Withdrawals/ });
+    mount('/customers');
+    const header = screen.getByRole('button', { name: /Transactions/ });
     expect(header).toHaveAttribute('aria-expanded', 'true');
 
     await user.click(header);
     expect(header).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('link', { name: /Withdrawal transactions/ })).not.toBeInTheDocument();
     expect(JSON.parse(window.localStorage.getItem('stp-nav-collapsed') ?? '{}')).toEqual({
-      wd: true,
+      txn: true,
     });
   });
 
   it('restores collapsed groups on mount', () => {
-    window.localStorage.setItem('stp-nav-collapsed', JSON.stringify({ wd: true }));
-    mount();
-    expect(screen.getByRole('button', { name: /Withdrawals/ })).toHaveAttribute(
+    window.localStorage.setItem('stp-nav-collapsed', JSON.stringify({ txn: true }));
+    mount('/customers');
+    expect(screen.getByRole('button', { name: /Transactions/ })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
@@ -104,7 +107,7 @@ describe('NavRail', () => {
   it('never collapses the group holding the active route away from view', () => {
     // The prototype shows a dot on a collapsed group that holds the current page. The link
     // must still be reachable, so the active group is force-expanded on mount.
-    window.localStorage.setItem('stp-nav-collapsed', JSON.stringify({ dep: true }));
+    window.localStorage.setItem('stp-nav-collapsed', JSON.stringify({ txn: true }));
     mount('/deposits');
     expect(screen.getByRole('link', { name: /Deposit transactions/ })).toBeInTheDocument();
   });
@@ -118,7 +121,7 @@ describe('NavRail', () => {
       setItem: () => undefined,
     });
     mount();
-    expect(screen.getByRole('button', { name: /Withdrawals/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Transactions/ })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -170,8 +173,8 @@ describe('NavRail', () => {
   it('renders Chinese labels when the language is 中文', () => {
     window.localStorage.setItem('stp-lang', 'zh');
     mount();
-    expect(screen.getByRole('button', { name: /出金/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /交易/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /入金交易/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /手工录入/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /入金手工录入/ })).toBeInTheDocument();
   });
 });

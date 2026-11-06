@@ -110,8 +110,7 @@ const save = () => screen.getByRole('button', { name: /Save deposit/ });
 
 /** Fills a complete fiat entry. The arrival time is already defaulted to now. */
 async function fillFiat(user: User, transactionId = 'OPS-1', amount = '12400.00') {
-  await user.type(screen.getByLabelText(/Transaction ID/), transactionId);
-  await user.type(screen.getByLabelText(/Asset or currency/), 'AUD');
+  await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), transactionId);
   await user.type(screen.getByLabelText(/Gross amount/), amount);
   await chooseSender(user);
 }
@@ -119,8 +118,7 @@ async function fillFiat(user: User, transactionId = 'OPS-1', amount = '12400.00'
 /** Fills a complete crypto entry. */
 async function fillCrypto(user: User) {
   await user.click(screen.getByRole('radio', { name: /Crypto/ }));
-  await user.type(screen.getByLabelText(/Transaction ID/), 'OPS-C1');
-  await user.type(screen.getByLabelText(/Asset or currency/), 'USDT_TRX');
+  await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), 'OPS-C1');
   await user.type(screen.getByLabelText(/Gross amount/), '25');
   await chooseSender(user, CRYPTO_ENTRY);
   await user.type(screen.getByLabelText(/Transaction hash/), 'a3f1c0de9b');

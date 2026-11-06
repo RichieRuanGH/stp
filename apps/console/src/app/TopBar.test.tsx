@@ -42,7 +42,7 @@ describe('TopBar', () => {
   it('shows group and page as breadcrumbs from the navigation inventory', () => {
     const { container } = mount('/deposits/waiting');
     const crumbs = container.querySelector('#crumbs');
-    expect(crumbs).toHaveTextContent('Deposits');
+    expect(crumbs).toHaveTextContent('Transactions');
     expect(crumbs?.querySelector('b')).toHaveTextContent('Waiting Confirm');
   });
 
@@ -55,7 +55,7 @@ describe('TopBar', () => {
     const user = userEvent.setup();
     const { container } = mount('/deposits/waiting');
     await user.click(screen.getByRole('button', { name: '中文' }));
-    expect(container.querySelector('#crumbs')).toHaveTextContent('入金');
+    expect(container.querySelector('#crumbs')).toHaveTextContent('交易');
     expect(container.querySelector('#crumbs b')).toHaveTextContent('待确认');
   });
 

@@ -205,6 +205,9 @@ importers:
       '@stp/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@stp/zai-client':
+        specifier: workspace:*
+        version: link:../../packages/zai-client
       argon2:
         specifier: ^0.41.1
         version: 0.41.1
@@ -348,6 +351,15 @@ importers:
 
   packages/shared:
     devDependencies:
+      vitest:
+        specifier: ^5.0.3
+        version: 5.0.3(@types/node@22.20.5)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@8.3.2(@types/node@22.20.5)(terser@5.51.2))
+
+  packages/zai-client:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.5
       vitest:
         specifier: ^5.0.3
         version: 5.0.3(@types/node@22.20.5)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@8.3.2(@types/node@22.20.5)(terser@5.51.2))

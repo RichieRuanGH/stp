@@ -335,6 +335,8 @@ export async function createTestWhitelistEntry(entry: {
   readonly network?: string | null;
   readonly memoTag?: string | null;
   readonly status?: 'ACTIVE' | 'DISABLED';
+  /** Why another customer may use the same account. Required when one already does. */
+  readonly sharedAccountReason?: string;
 }): Promise<{ entryId: string; stored: Record<string, string | null> }> {
   const db = testDatabase();
   const entryId = randomUUID();
@@ -355,6 +357,7 @@ export async function createTestWhitelistEntry(entry: {
         network: entry.network ?? null,
         memo_tag: entry.memoTag ?? null,
         status: entry.status ?? 'ACTIVE',
+        ...(entry.sharedAccountReason ? { shared_account_reason: entry.sharedAccountReason } : {}),
         created_by: DEV_OPERATOR_ID,
         updated_by: DEV_OPERATOR_ID,
       })

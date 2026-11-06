@@ -2,40 +2,73 @@ import { describe, expect, it } from 'vitest';
 import { NAV, NAV_ITEMS, navItemByRoute } from './nav';
 
 describe('navigation inventory', () => {
-  it('has the ten business groups from the prototype', () => {
+  it('has the business groups, with deposits and withdrawals together as Transactions, plus Zai management', () => {
     expect(NAV.map((g) => g.id)).toEqual([
       'monitor',
-      'dep',
-      'wd',
+      'txn',
       'fx',
       'cus',
       'apr',
       'chn',
+      'zai',
       'rep',
       'risk',
       'adm',
     ]);
   });
 
-  it('has 23 items: 6 built this sprint and 17 placeholders', () => {
-    expect(NAV_ITEMS).toHaveLength(23);
-    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(6);
-    expect(NAV_ITEMS.filter((i) => !i.inSprint)).toHaveLength(17);
+  it('has 26 items: 12 built pages and 14 placeholders', () => {
+    expect(NAV_ITEMS).toHaveLength(26);
+    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(12);
+    expect(NAV_ITEMS.filter((i) => !i.inSprint)).toHaveLength(14);
   });
 
-  it('builds the pages CLAUDE.md section 12 lists, and the RooRooEx connection page', () => {
+  it('keeps Zai management as three admin-only placeholders', () => {
+    const zai = NAV.find((g) => g.id === 'zai');
+    expect(zai?.items.map((i) => i.route)).toEqual(['/zai/config', '/zai/users', '/zai/accounts']);
+    expect(zai?.items.every((i) => !i.inSprint && i.roles.join() === 'admin')).toBe(true);
+  });
+
+  it('builds exactly the pages marked inSprint', () => {
     expect(
       NAV_ITEMS.filter((i) => i.inSprint)
         .map((i) => i.id)
         .sort(),
-    ).toEqual(['customers', 'deposits', 'manual', 'rooroo', 'waiting', 'whitelist']);
+    ).toEqual([
+      'approvals',
+      'customers',
+      'deposits',
+      'manual',
+      'policy',
+      'roles',
+      'rooroo',
+      'users',
+      'waiting',
+      'wd-manual',
+      'wd-tx',
+      'whitelist',
+    ]);
   });
 
-  it('keeps withdrawals in the rail as reserved, per decisions.md section 8', () => {
-    const wd = NAV.find((g) => g.id === 'wd');
-    expect(wd?.title.zh).toBe('出金');
-    expect(wd?.items.map((i) => i.id)).toEqual(['wd-tx', 'wd-queue']);
-    expect(wd?.items.every((i) => i.scope === 'res' && !i.inSprint)).toBe(true);
+  it('groups the deposit and withdrawal pages under Transactions, in this order', () => {
+    const txn = NAV.find((g) => g.id === 'txn');
+    expect(txn?.title).toEqual({ en: 'Transactions', zh: '交易' });
+    expect(txn?.items.map((i) => i.id)).toEqual([
+      'manual',
+      'deposits',
+      'waiting',
+      'wd-manual',
+      'wd-tx',
+    ]);
+    expect(NAV.some((g) => g.id === 'dep' || g.id === 'wd')).toBe(false);
+    expect(NAV_ITEMS.some((i) => i.id === 'wd-queue')).toBe(false);
+  });
+
+  it('keeps the routes the deposit pages always had', () => {
+    expect(NAV_ITEMS.find((i) => i.id === 'manual')?.route).toBe('/deposits/manual');
+    expect(NAV_ITEMS.find((i) => i.id === 'deposits')?.route).toBe('/deposits');
+    expect(NAV_ITEMS.find((i) => i.id === 'waiting')?.route).toBe('/deposits/waiting');
+    expect(NAV_ITEMS.find((i) => i.id === 'wd-manual')?.route).toBe('/withdrawals/manual');
   });
 
   it('gives every item a unique id and a unique route', () => {

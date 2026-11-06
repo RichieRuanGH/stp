@@ -236,10 +236,20 @@ describe('DepositsPage', () => {
     expect(screen.getByRole('searchbox')).toBeInTheDocument();
   });
 
-  it('lists MANUAL as a channel option, since it is the only one this sprint', async () => {
+  it('lists the channels the API returns, so a new channel needs no console change', async () => {
+    installFakeApi({
+      'GET /api/v1/deposits/channels': {
+        body: [
+          { channelCode: 'MANUAL', channelName: 'Manual entry', status: 'ACTIVE' },
+          { channelCode: 'ZAI', channelName: 'Zai', status: 'ACTIVE' },
+        ],
+      },
+    });
     mount();
     const channel = await screen.findByRole('combobox', { name: /Channel/ });
+    await waitFor(() => expect(channel).toHaveTextContent('ZAI'));
     expect(channel).toHaveTextContent('MANUAL');
+    expect(channel).not.toHaveTextContent('Fireblocks');
   });
 
   it('types into search without crashing on zero rows', async () => {

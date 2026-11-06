@@ -192,3 +192,102 @@ export type WhitelistEntry = {
   readonly status: WhitelistStatus;
   readonly note: string | null;
 };
+
+// ---- withdrawals ----------------------------------------------------------------------------
+
+/** One currency of a customer's RooRooEx account, as the entry page shows it. Amounts are strings. */
+export type BalanceFigures = {
+  readonly currency: string;
+  readonly roorooBalance: string;
+  readonly roorooAvailable: string;
+  /** What this customer's unfinished withdrawals have already claimed. */
+  readonly reserved: string;
+  /** The most that may be withdrawn now: available less reserved. */
+  readonly withdrawable: string;
+  readonly asOf: string;
+};
+
+/** The operator's visit to one customer: the lock they hold and the live balance. */
+export type EntrySession = {
+  readonly sessionToken: string;
+  readonly expiresAt: string;
+  readonly hardExpiresAt: string;
+  readonly figures: readonly BalanceFigures[];
+};
+
+/** A customer someone else is entering a withdrawal for. */
+export type EntryLock = {
+  readonly customerId: string;
+  readonly heldByName: string;
+  readonly acquiredAt: string;
+  readonly renewedAt: string;
+};
+
+export type ManualWithdrawalInput = {
+  readonly customerId: string;
+  readonly transactionId: string;
+  readonly currency: string;
+  readonly amount: string;
+  readonly note?: string | undefined;
+};
+
+export type WithdrawalStatus = 'PENDING' | 'PROCESSING' | 'DONE' | 'FAILED' | 'NEEDS_REVIEW';
+
+export type Withdrawal = {
+  readonly withdrawalId: string;
+  readonly externalTransactionId: string;
+  readonly customerId: string;
+  readonly customerName: string;
+  readonly currency: string;
+  readonly amount: string;
+  readonly note: string | null;
+  readonly status: WithdrawalStatus;
+  readonly failureReason: string | null;
+  readonly roorooTransactionId: string | null;
+  readonly balanceAfter: string | null;
+  readonly availableAfter: string | null;
+  readonly roorooAvailableAtEntry: string;
+  readonly reservedAtEntry: string;
+  readonly checkedAt: string;
+  readonly enteredByName: string;
+  readonly resolvedByName: string | null;
+  readonly resolvedAt: string | null;
+  readonly resolutionNote: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+};
+
+export type WithdrawalHistoryEntry = {
+  readonly fromStatus: string | null;
+  readonly toStatus: string;
+  readonly changedByName: string;
+  readonly reason: string | null;
+  readonly changedAt: string;
+};
+
+export type WithdrawalCall = {
+  readonly attemptNo: number;
+  readonly result: 'SUCCESS' | 'RETRYABLE' | 'FATAL';
+  readonly httpStatus: number | null;
+  readonly errorMessage: string | null;
+  readonly durationMs: number;
+  readonly calledAt: string;
+};
+
+export type WithdrawalDetail = {
+  readonly withdrawal: Withdrawal;
+  readonly history: readonly WithdrawalHistoryEntry[];
+  readonly calls: readonly WithdrawalCall[];
+};
+
+export type WithdrawalQuery = {
+  readonly status: WithdrawalStatus | 'all';
+  readonly search: string;
+  readonly offset?: number | undefined;
+};
+
+export type ResolveWithdrawalInput = {
+  readonly outcome: 'DEBITED' | 'NOT_DEBITED';
+  readonly note: string;
+  readonly roorooTransactionId?: string | undefined;
+};

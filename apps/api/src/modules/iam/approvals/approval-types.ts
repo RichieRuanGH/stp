@@ -15,6 +15,7 @@ export const REQUEST_TYPES = [
   'ROLE_GRANT',
   'CREDENTIAL_RESET',
   'MANUAL_ENTRY',
+  'WITHDRAWAL_ENTRY',
 ] as const;
 
 export type RequestType = (typeof REQUEST_TYPES)[number];

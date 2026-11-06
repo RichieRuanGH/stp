@@ -12,6 +12,9 @@ import { DepositsModule } from './modules/deposits/deposits.module';
 import { IamModule } from './modules/iam/iam.module';
 import { RawModule } from './modules/raw/raw.module';
 import { StpModule } from './modules/stp/stp.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
+import { WithdrawalsModule } from './modules/withdrawals/withdrawals.module';
+import { ZaiModule } from './modules/zai/zai.module';
 
 /**
  * The application graph.
@@ -30,8 +33,11 @@ import { StpModule } from './modules/stp/stp.module';
     AuditModule,
     AuthModule,
     RawModule,
+    WebhooksModule,
+    ZaiModule,
     StpModule,
     DepositsModule,
+    WithdrawalsModule,
     CustomersModule,
     IamModule,
   ],

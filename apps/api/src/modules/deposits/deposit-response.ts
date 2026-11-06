@@ -162,6 +162,14 @@ export class DepositListResponse implements DepositPage {
   readonly total!: number;
 }
 
+/** One channel, for the channel filter. */
+export class ChannelResponse {
+  readonly channelCode!: string;
+  readonly channelName!: string;
+  /** ACTIVE or INACTIVE. A switched-off channel is still listed: its deposits are still there. */
+  readonly status!: string;
+}
+
 /** The counts behind the stage pipeline. */
 export class StageCountsResponse implements StageCounts {
   readonly NEW!: number;

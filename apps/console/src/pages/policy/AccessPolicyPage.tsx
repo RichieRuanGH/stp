@@ -15,6 +15,7 @@ import { useT } from '../../app/lang-state';
 import { ConfirmButton } from '../../components/ConfirmButton';
 import { FormField } from '../../components/FormField';
 import { PageHead } from '../../components/PageHead';
+import { wholeNumber } from '../../lib/whole-number';
 
 const COPY = {
   title: { en: 'Access policy', zh: '访问策略' },
@@ -74,8 +75,8 @@ const COPY = {
   failedTo: { en: 'Could not do that:', zh: '操作失败：' },
 } as const satisfies Record<string, Bilingual>;
 
-/** Whole numbers only: these are minutes and counts, never money. */
-const whole = (v: string) => Number.parseInt(v, 10);
+/** Whole numbers only: these are minutes and counts, never money (see `lib/whole-number.ts`). */
+const whole = wholeNumber;
 
 function Failure({ error }: { readonly error: unknown }) {
   const t = useT();

@@ -40,6 +40,9 @@ export interface ConversionContext {
  *    the sender's details; the database decides what they match.
  * 4. **It does not change values.** Only trimming, and upper-casing `network` because the
  *    spec says to. Currency, asset and amount are stored exactly as the channel gave them.
+ *    The one exception is a channel that states an amount in its currency's smallest unit
+ *    (Zai: `100` = $1.00): writing that as a decimal string is a change of format, not of
+ *    value, and is done with string arithmetic (`adaptors/support/money.ts`).
  */
 export interface ChannelAdaptor {
   /** Must match a `stp.channel.channel_code` row. */

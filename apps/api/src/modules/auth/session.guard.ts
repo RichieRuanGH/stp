@@ -34,6 +34,28 @@ export const AllowPasswordChange = () => SetMetadata(ALLOW_PASSWORD_CHANGE, true
 export const Public = () =>
   applyDecorators(SetMetadata(PUBLIC_ROUTE, true), ApiExtension(PUBLIC_OPENAPI_EXTENSION, true));
 
+/** Marks the routes that authenticate by a provider's signature instead of a session. */
+export const WEBHOOK_ROUTE = 'stpWebhookRoute';
+
+/** The OpenAPI extension `@Webhook()` sets, so the document leaves out the CSRF header for it. */
+export const WEBHOOK_OPENAPI_EXTENSION = 'x-stp-webhook';
+
+/**
+ * A provider's push: no session cookie and no `X-Requested-With`.
+ *
+ * Both exist to defend a BROWSER session (a cross-site page making the user's browser act). A
+ * provider's server sends neither a cookie nor a custom header, so neither can apply. The
+ * credential is the signature, which the handler must check before it does anything else: using
+ * this decorator without doing so makes the route open to anyone.
+ */
+export const Webhook = () =>
+  applyDecorators(
+    SetMetadata(WEBHOOK_ROUTE, true),
+    SetMetadata(PUBLIC_ROUTE, true),
+    ApiExtension(PUBLIC_OPENAPI_EXTENSION, true),
+    ApiExtension(WEBHOOK_OPENAPI_EXTENSION, true),
+  );
+
 /** Methods that change nothing, and so need no `X-Requested-With`. Shared with the API document. */
 export const CSRF_EXEMPT_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS'];
 
@@ -72,8 +94,14 @@ export class SessionGuard implements CanActivate {
      * here: it governs cookies being SENT, and signing in is a request that SETS one.
      *
      * `@Public()` means "no session required". It never meant "no CSRF protection".
+     *
+     * A `@Webhook()` route is exempt from this check, and only this check: see `Webhook`.
      */
-    if (!CSRF_EXEMPT_METHODS.includes(req.method) && !req.header(CSRF_HEADER)) {
+    const isWebhook = this.reflector.getAllAndOverride<boolean>(WEBHOOK_ROUTE, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (!isWebhook && !CSRF_EXEMPT_METHODS.includes(req.method) && !req.header(CSRF_HEADER)) {
       throw new ApiError(
         403,
         'CSRF_HEADER_MISSING',

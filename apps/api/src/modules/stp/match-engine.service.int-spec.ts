@@ -305,26 +305,45 @@ describe('MatchEngineService: the four outcomes', () => {
     expect(await candidatesOf(txnId)).toEqual([]);
   });
 
-  it('cannot reach two customers: an account has one active entry, whoever asks', async () => {
-    /**
-     * `MULTIPLE_CUSTOMERS` needed a deposit with SEVERAL sender keys, each on a different
-     * customer. A deposit now has one sender account and the database allows one ACTIVE entry
-     * per account (`ux_whitelist_fiat_active`), so the state it described cannot be written.
-     * This pins the guarantee that makes it unreachable; `decideMatch` still answers it, as a
-     * defence, and has its own test.
-     */
+  it('lets two customers share an account only with a reason for sharing it', async () => {
+    // Migration 20261015000018: one active entry per customer, account and asset
+    // (`ux_whitelist_fiat_active`); another customer may use the same account, but an operator
+    // must say why.
     const account = uniqueBankAccount();
     await customerWith(account);
     const other = await createTestCustomer();
+    const entry = {
+      customerId: other.customerId,
+      entryType: 'FIAT_ACCOUNT',
+      currency: 'AUD',
+      ...entryAccountOf(account),
+    } as const;
 
+    await expect(createTestWhitelistEntry(entry)).rejects.toThrow(/reason for sharing it/);
     await expect(
-      createTestWhitelistEntry({
-        customerId: other.customerId,
-        entryType: 'FIAT_ACCOUNT',
-        currency: 'AUD',
-        ...entryAccountOf(account),
-      }),
-    ).rejects.toThrow(/ux_whitelist_fiat_active/);
+      createTestWhitelistEntry({ ...entry, sharedAccountReason: 'Joint account of the two firms' }),
+    ).resolves.toBeDefined();
+  });
+
+  it('sends a deposit from a shared account to Waiting Confirm instead of guessing whose it is', async () => {
+    const account = uniqueBankAccount();
+    const txnId = await depositFor('me-shared', account);
+    await customerWith(account);
+    const other = await createTestCustomer();
+    await createTestWhitelistEntry({
+      customerId: other.customerId,
+      entryType: 'FIAT_ACCOUNT',
+      currency: 'AUD',
+      sharedAccountReason: 'Joint account of the two firms',
+      ...entryAccountOf(account),
+    });
+
+    await engine.runOnce(uniqueId('run-shared'), { batchSize: 500 });
+
+    const row = await depositRow(txnId);
+    expect(row.status).toBe('WAITING_CONFIRM');
+    expect(row.wc_reason).toBe('MULTIPLE_CUSTOMERS');
+    expect(row.customer_id).toBeNull();
   });
 
   it('sends a suspended customer to Waiting Confirm instead of crediting them', async () => {
@@ -622,12 +641,34 @@ describe('A customer is located by its RooRooEx account, with customer_id as the
       .where('customer_id', '=', customerId)
       .executeTakeFirstOrThrow();
 
+  /** A correction of the customer's account, with the audit event a change to the customer needs. */
   const change = (customerId: string, cptyAccount: string) =>
-    db
-      .updateTable('customer.customer')
-      .set({ ledger_cpty_account: cptyAccount })
-      .where('customer_id', '=', customerId)
-      .execute();
+    db.transaction().execute(async (tx) => {
+      await tx
+        .updateTable('customer.customer')
+        .set({ ledger_cpty_account: cptyAccount })
+        .where('customer_id', '=', customerId)
+        .execute();
+      await tx
+        .insertInto('customer.change_log')
+        .values({
+          customer_id: customerId,
+          entry_id: null,
+          operation: 'UPDATE',
+          operator_id: DEV_OPERATOR_ID,
+          before_data: JSON.stringify({ ledger_cpty_account: 'previous' }),
+          after_data: JSON.stringify({ ledger_cpty_account: cptyAccount }),
+        })
+        .execute();
+      await new AuditService().record(tx, {
+        actor: { userId: DEV_OPERATOR_ID, requestId: uniqueId('change-ledger') },
+        eventType: 'RECORD_UPDATED',
+        objectTable: 'customer.customer',
+        objectId: customerId,
+        before: { ledger_cpty_account: 'previous' },
+        after: { ledger_cpty_account: cptyAccount },
+      });
+    });
 
   it('refuses a second customer on the same account, in the database itself', async () => {
     const first = await createTestCustomer();
@@ -652,19 +693,18 @@ describe('A customer is located by its RooRooEx account, with customer_id as the
     expect(attempt?.note).toMatch(/no RooRooEx account/);
   });
 
-  it('freezes the account once a deposit has been matched to the customer', async () => {
-    // Money matched to one account must not silently follow a correction to another.
+  it('does not freeze the account just because a deposit was matched to the customer', async () => {
+    // Only a credit freezes it (migration 20261015000012; that case is in the crediting spec).
+    // Before, a deposit Integral refused for a wrong account tied the account for ever, and the
+    // one fix, correcting the account, was impossible.
     const account = uniqueBankAccount();
-    const txnId = await depositFor('me-frozen', account);
+    const txnId = await depositFor('me-not-frozen', account);
     const customer = await customerWith(account);
-    await engine.runOnce(uniqueId('run-frozen'), { batchSize: 500 });
+    await engine.runOnce(uniqueId('run-not-frozen'), { batchSize: 500 });
     expect((await depositRow(txnId)).customer_id).toBe(customer.customerId);
 
-    await expect(change(customer.customerId, 'TOO_LATE')).rejects.toMatchObject({
-      constraint: 'customer_ledger_in_use',
-    });
-    expect((await ledgerOf(customer.customerId)).ledger_cpty_account).toBe(
-      customer.ledger?.cptyAccount,
-    );
+    const corrected = uniqueId('corrected');
+    await change(customer.customerId, corrected);
+    expect((await ledgerOf(customer.customerId)).ledger_cpty_account).toBe(corrected);
   });
 });

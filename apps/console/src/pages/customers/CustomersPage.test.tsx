@@ -69,15 +69,16 @@ describe('CustomersPage', () => {
   it('filters by status with tabs, and offers search', async () => {
     mount();
     const tabs = await screen.findAllByRole('tab');
-    // No "Awaiting approval" tab: dual approval is a later sprint, and
-    // `customer.dict_customer_status` has only these three codes, so a pending customer is a
-    // state the database cannot hold. A tab that always counts zero teaches the operator that
-    // the filter is broken.
+    // No "Awaiting approval" tab: a pending customer is a state the database cannot hold, and a
+    // tab that always counts zero teaches the operator that the filter is broken. "Deleted" is
+    // there since a closed customer is turned into one after its retention days: those are in no
+    // other list, so this is the only place to see them.
     expect(tabs.map((x) => x.textContent?.replace(/\d+$/, ''))).toEqual([
       'All',
       'Active',
       'Suspended',
       'Closed',
+      'Deleted',
     ]);
     expect(screen.getByRole('searchbox')).toBeInTheDocument();
   });

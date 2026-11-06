@@ -3,6 +3,7 @@ import { EXTERNAL_TRANSACTION_ID } from '@stp/rooroo-ex-client';
 import { isPositiveAmount, isValidAmount, MANUAL_CHANNEL } from '@stp/shared';
 import type { ChannelAdaptor, ConversionContext, ConversionResult } from '../channel-adaptor';
 import type { UnifiedDepositMessage } from '../unified-deposit-message';
+import { asRecord, describe, optional, toDate, trimmed } from './support/fields';
 
 /**
  * How far past the moment of receipt an arrival time may be. The console allows the same, so a
@@ -210,40 +211,3 @@ const failed = (errorMessage: string): ConversionResult => ({
   outcome: 'PARSE_FAILED',
   errorMessage,
 });
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-  return value as Record<string, unknown>;
-}
-
-/** A required string, trimmed. Empty becomes empty, which callers treat as missing. */
-function trimmed(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-/**
- * An optional string: absent, null or blank all become null.
- *
- * '' in a text column would mean "the operator entered nothing", which is what null already
- * means — and two spellings of the same fact make every later query ask for both.
- */
-function optional(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const t = value.trim();
-  return t === '' ? null : t;
-}
-
-/** Accepts an ISO string or a Date. Rejects anything that parses to an invalid date. */
-function toDate(value: unknown): Date | null {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
-  if (typeof value !== 'string' || value.trim() === '') return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-/** For error messages: says what arrived without quoting a value that may be sensitive. */
-function describe(value: unknown): string {
-  if (value === null) return 'null';
-  if (value === undefined) return 'nothing';
-  return Array.isArray(value) ? 'an array' : typeof value;
-}

@@ -43,16 +43,16 @@ Failure modes the spec implies that no happy-path test would catch (each has a t
 
 New, under `apps/api/src/modules/raw/`:
 
-| File | Responsibility |
-|---|---|
-| `adaptors/support/fields.ts` | Safe readers: `asRecord`, `trimmed`, `optional`, `toDate`, `describe`, `readPath`, `missingFields`, `bothOrNeither` |
-| `adaptors/support/money.ts` | `minorUnitsToDecimal` |
-| `channel-connector.ts` | `ChannelConnector`, `WebhookRequest`, `AuthResult`, `CHANNEL_CONNECTORS`, `ConnectorRegistry` |
-| `connectors/manual.connector.ts` | MANUAL as a connector (never reachable by webhook) |
-| `connectors/zai/zai-signature.ts` | Pure signature header parsing, signing, comparison |
-| `connectors/zai/zai.adaptor.ts` | `ZaiAdaptor` (`zai-1`) |
-| `connectors/zai/zai.connector.ts` | `ZaiConnector` |
-| `webhook-secrets.ts` | `WEBHOOK_SECRETS` token, `WebhookSecretProvider`, `EnvWebhookSecretProvider` |
+| File                              | Responsibility                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `adaptors/support/fields.ts`      | Safe readers: `asRecord`, `trimmed`, `optional`, `toDate`, `describe`, `readPath`, `missingFields`, `bothOrNeither` |
+| `adaptors/support/money.ts`       | `minorUnitsToDecimal`                                                                                               |
+| `channel-connector.ts`            | `ChannelConnector`, `WebhookRequest`, `AuthResult`, `CHANNEL_CONNECTORS`, `ConnectorRegistry`                       |
+| `connectors/manual.connector.ts`  | MANUAL as a connector (never reachable by webhook)                                                                  |
+| `connectors/zai/zai-signature.ts` | Pure signature header parsing, signing, comparison                                                                  |
+| `connectors/zai/zai.adaptor.ts`   | `ZaiAdaptor` (`zai-1`)                                                                                              |
+| `connectors/zai/zai.connector.ts` | `ZaiConnector`                                                                                                      |
+| `webhook-secrets.ts`              | `WEBHOOK_SECRETS` token, `WebhookSecretProvider`, `EnvWebhookSecretProvider`                                        |
 
 New, under `apps/api/src/modules/webhooks/`: `webhooks.module.ts`, `webhook.controller.ts`, `webhook-channel.repository.ts`, `webhook-response.ts`.
 
@@ -67,11 +67,13 @@ All paths below are relative to `/Users/guannanruan/balance_ops_service/stp`.
 ### Task 1: Webhook configuration
 
 **Files:**
+
 - Modify: `apps/api/src/config/app-config.ts`
 - Modify: `apps/api/src/config/app-config.spec.ts`
 - Modify: `scripts/dev-api.sh`
 
 **Interfaces:**
+
 - Produces: `AppConfig.webhooks: { readonly zaiSecret: string | null; readonly toleranceSeconds: number }`
 
 - [ ] **Step 1: Add the failing spec** — append to `apps/api/src/config/app-config.spec.ts`:
@@ -203,10 +205,12 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 2: ZAI channel data and shared constants
 
 **Files:**
+
 - Create: `db/migrations/20261022000019_zai_channel.sql`
 - Modify: `packages/shared/src/raw.ts`
 
 **Interfaces:**
+
 - Produces: `ZAI_CHANNEL = 'ZAI'`, `ZAI_WEBHOOK_SOURCE = 'ZAI_WEBHOOK'` exported from `@stp/shared`; rows in `stp.channel`, `stp.channel_rail`, `stp.channel_source`.
 
 - [ ] **Step 1: Write the migration** — `db/migrations/20261022000019_zai_channel.sql`:
@@ -238,7 +242,6 @@ DELETE FROM stp.channel WHERE channel_code = 'ZAI';
 - [ ] **Step 2: Add the constants** — in `packages/shared/src/raw.ts`, directly after the `CONSOLE_SOURCE` line (`export const CONSOLE_SOURCE = 'CONSOLE';`):
 
 ```ts
-
 /** The Zai channel and its one webhook source (`stp.channel`, `stp.channel_source`). */
 export const ZAI_CHANNEL = 'ZAI';
 export const ZAI_WEBHOOK_SOURCE = 'ZAI_WEBHOOK';
@@ -268,6 +271,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 3: Shared adaptor helpers
 
 **Files:**
+
 - Create: `apps/api/src/modules/raw/adaptors/support/fields.ts`
 - Create: `apps/api/src/modules/raw/adaptors/support/fields.spec.ts`
 - Create: `apps/api/src/modules/raw/adaptors/support/money.ts`
@@ -275,6 +279,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/modules/raw/adaptors/manual.adaptor.ts` (use the shared helpers; behaviour unchanged)
 
 **Interfaces:**
+
 - Produces (all from `adaptors/support/fields.ts`):
   - `asRecord(value: unknown): Record<string, unknown> | null`
   - `trimmed(value: unknown): string`
@@ -561,6 +566,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 4: Channel connector interface, registry, and the MANUAL connector
 
 **Files:**
+
 - Create: `apps/api/src/modules/raw/channel-connector.ts`
 - Create: `apps/api/src/modules/raw/channel-connector.spec.ts`
 - Create: `apps/api/src/modules/raw/connectors/manual.connector.ts`
@@ -568,6 +574,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/modules/raw/index.ts`
 
 **Interfaces:**
+
 - Consumes: `ChannelAdaptor`, `ManualAdaptor`, `CHANNEL_ADAPTORS`.
 - Produces:
   - `interface WebhookRequest { readonly rawBody: Buffer; readonly headers: Readonly<Record<string, string | undefined>>; readonly receivedAt: Date }` (header names lower-case)
@@ -658,8 +665,7 @@ export interface WebhookRequest {
 export type AuthFailure = 'NOT_CONFIGURED' | 'BAD_SIGNATURE' | 'STALE' | 'MALFORMED';
 
 export type AuthResult =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: AuthFailure };
+  { readonly ok: true } | { readonly ok: false; readonly reason: AuthFailure };
 
 /**
  * Everything one channel contributes, in one object.
@@ -830,10 +836,12 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 5: Zai signature (pure)
 
 **Files:**
+
 - Create: `apps/api/src/modules/raw/connectors/zai/zai-signature.ts`
 - Create: `apps/api/src/modules/raw/connectors/zai/zai-signature.spec.ts`
 
 **Interfaces:**
+
 - Produces:
   - `parseSignatureHeader(header: string | undefined): { readonly timestamp: number; readonly signatures: readonly string[] } | null`
   - `signZai(secret: string, timestamp: string, rawBody: Buffer): string`
@@ -1002,11 +1010,13 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 6: ZaiAdaptor (`zai-1`)
 
 **Files:**
+
 - Create: `apps/api/src/modules/raw/connectors/zai/zai.adaptor.ts`
 - Create: `apps/api/src/modules/raw/connectors/zai/zai.adaptor.spec.ts`
 - Modify: `apps/api/src/modules/raw/channel-adaptor.ts` (contract note, rule 4)
 
 **Interfaces:**
+
 - Consumes: helpers from Task 3; `ChannelAdaptor`, `ConversionResult`, `UnifiedDepositMessage`.
 - Produces: `class ZaiAdaptor implements ChannelAdaptor` with `channelCode = ZAI_CHANNEL`, `adaptorVersion = 'zai-1'`.
 
@@ -1185,9 +1195,12 @@ describe('ZaiAdaptor: money', () => {
     if (r.outcome === 'CONVERTED') expect(r.message.amount).toBe(expected);
   });
 
-  it.each([[0], [-5], [1.5], ['007'], [null], [9007199254740993]])('refuses amount %p', (amount) => {
-    expect(withAmount(amount).outcome).toBe('PARSE_FAILED');
-  });
+  it.each([[0], [-5], [1.5], ['007'], [null], [9007199254740993]])(
+    'refuses amount %p',
+    (amount) => {
+      expect(withAmount(amount).outcome).toBe('PARSE_FAILED');
+    },
+  );
 
   it('refuses a currency it has no minor-unit rule for, without guessing', () => {
     const r = withAmount(100, 'XYZ');
@@ -1356,6 +1369,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 7: Secret provider, ZaiConnector, registration
 
 **Files:**
+
 - Create: `apps/api/src/modules/raw/webhook-secrets.ts`
 - Create: `apps/api/src/modules/raw/connectors/zai/zai.connector.ts`
 - Create: `apps/api/src/modules/raw/connectors/zai/zai.connector.spec.ts`
@@ -1363,6 +1377,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/modules/raw/index.ts`
 
 **Interfaces:**
+
 - Consumes: `AppConfig.webhooks` (Task 1), `parseSignatureHeader`/`signZai`/`anySignatureMatches` (Task 5), `ZaiAdaptor` (Task 6), `ChannelConnector` (Task 4).
 - Produces:
   - `const WEBHOOK_SECRETS = 'WEBHOOK_SECRETS'`
@@ -1458,9 +1473,10 @@ describe('ZaiConnector.authenticate', () => {
   it('refuses a correct signature on a timestamp outside the tolerance', () => {
     const old = String(Number(T) - 301);
     const early = String(Number(T) + 301);
-    expect(
-      connector().authenticate(request(`t=${old},v=${signZai(SECRET, old, body)}`)),
-    ).toEqual({ ok: false, reason: 'STALE' });
+    expect(connector().authenticate(request(`t=${old},v=${signZai(SECRET, old, body)}`))).toEqual({
+      ok: false,
+      reason: 'STALE',
+    });
     expect(
       connector().authenticate(request(`t=${early},v=${signZai(SECRET, early, body)}`)),
     ).toEqual({ ok: false, reason: 'STALE' });
@@ -1468,9 +1484,9 @@ describe('ZaiConnector.authenticate', () => {
 
   it('accepts a timestamp exactly at the tolerance edge', () => {
     const edge = String(Number(T) - 300);
-    expect(
-      connector().authenticate(request(`t=${edge},v=${signZai(SECRET, edge, body)}`)),
-    ).toEqual({ ok: true });
+    expect(connector().authenticate(request(`t=${edge},v=${signZai(SECRET, edge, body)}`))).toEqual(
+      { ok: true },
+    );
   });
 
   it('answers NOT_CONFIGURED when there is no key, whatever the header says', () => {
@@ -1680,12 +1696,14 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 8: `@Webhook()` route marker, CSRF exemption, raw body, OpenAPI
 
 **Files:**
+
 - Modify: `apps/api/src/modules/auth/session.guard.ts`
 - Modify: `apps/api/src/common/http/openapi.ts`
 - Modify: `apps/api/src/main.ts`
 - Modify: `apps/api/test/openapi.int-spec.ts`
 
 **Interfaces:**
+
 - Produces: `Webhook()` decorator and `WEBHOOK_ROUTE`, `WEBHOOK_OPENAPI_EXTENSION` constants exported from `session.guard.ts`. A `@Webhook()` handler needs no session and no `X-Requested-With`; the OpenAPI document marks it `security: []` and does not list the CSRF header for it. `NestFactory.create(AppModule, { rawBody: true })` makes `req.rawBody` a `Buffer` for JSON bodies.
 
 - [ ] **Step 1: Add the marker to `session.guard.ts`** — after the `Public` constant:
@@ -1735,17 +1753,17 @@ with:
 - [ ] **Step 2: Teach the OpenAPI builder** — in `apps/api/src/common/http/openapi.ts`: add `WEBHOOK_OPENAPI_EXTENSION` to the import from `'../../modules/auth/session.guard'` (the same import that brings in `PUBLIC_OPENAPI_EXTENSION`), then in `applyAccessRules` replace
 
 ```ts
-      const { [PUBLIC_OPENAPI_EXTENSION]: isPublic, ...rest } = value as Operation;
+const { [PUBLIC_OPENAPI_EXTENSION]: isPublic, ...rest } = value as Operation;
 ```
 
 with
 
 ```ts
-      const {
-        [PUBLIC_OPENAPI_EXTENSION]: isPublic,
-        [WEBHOOK_OPENAPI_EXTENSION]: isWebhook,
-        ...rest
-      } = value as Operation;
+const {
+  [PUBLIC_OPENAPI_EXTENSION]: isPublic,
+  [WEBHOOK_OPENAPI_EXTENSION]: isWebhook,
+  ...rest
+} = value as Operation;
 ```
 
 and replace
@@ -1765,18 +1783,18 @@ with
 Replace the expectation in `'marks exactly the routes that need no session as public'`:
 
 ```ts
-    expect(open).toEqual(['GET /healthz', 'GET /readyz', 'POST /api/v1/auth/login']);
+expect(open).toEqual(['GET /healthz', 'GET /readyz', 'POST /api/v1/auth/login']);
 ```
 
 with
 
 ```ts
-    expect(open).toEqual([
-      'GET /healthz',
-      'GET /readyz',
-      'POST /api/v1/auth/login',
-      'POST /api/v1/webhooks/{channel}',
-    ]);
+expect(open).toEqual([
+  'GET /healthz',
+  'GET /readyz',
+  'POST /api/v1/auth/login',
+  'POST /api/v1/webhooks/{channel}',
+]);
 ```
 
 (adjust the preceding comment to say "three `@Public()` routes and the `@Webhook()` route"), and replace the body of `'says every write needs the X-Requested-With header, as SessionGuard does'` with:
@@ -1808,14 +1826,14 @@ with
 - [ ] **Step 4: Ask Nest to keep the raw body** — in `apps/api/src/main.ts` change
 
 ```ts
-  const app = await NestFactory.create(AppModule);
+const app = await NestFactory.create(AppModule);
 ```
 
 to
 
 ```ts
-  // `rawBody`: a webhook signature covers the exact bytes received, which JSON parsing destroys.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+// `rawBody`: a webhook signature covers the exact bytes received, which JSON parsing destroys.
+const app = await NestFactory.create(AppModule, { rawBody: true });
 ```
 
 Integration tests that build the app themselves must pass the same option (`moduleRef.createNestApplication({ rawBody: true })`); Task 9 does this for its own spec.
@@ -1839,6 +1857,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 9: Webhook endpoint
 
 **Files:**
+
 - Create: `apps/api/src/modules/webhooks/webhook-channel.repository.ts`
 - Create: `apps/api/src/modules/webhooks/webhook-response.ts`
 - Create: `apps/api/src/modules/webhooks/webhook.controller.ts`
@@ -1847,6 +1866,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 - Modify: `apps/api/src/app.module.ts`
 
 **Interfaces:**
+
 - Consumes: `ConnectorRegistry`, `IntakeService`, `Webhook`, `ApiError`, `requestIdOf`, `SYSTEM_USER_ID`, `withTx`, `DATABASE`.
 - Produces: `POST /api/v1/webhooks/:channel` → `200 { outcome, rawMessageId? }`.
 
@@ -1859,7 +1879,13 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/main';
 import { signZai } from '../src/modules/raw/connectors/zai/zai-signature';
-import { closeTestDatabase, requireDevSeed, testDatabase, TEST_PEPPER, uniqueId } from './db-harness';
+import {
+  closeTestDatabase,
+  requireDevSeed,
+  testDatabase,
+  TEST_PEPPER,
+  uniqueId,
+} from './db-harness';
 import { testDatabaseUrl } from './load-test-env';
 
 jest.setTimeout(120_000);
@@ -2083,13 +2109,21 @@ describe('POST /api/v1/webhooks/zai: what is refused and not stored', () => {
   });
 
   it('403 when the channel is disabled, and nothing is stored', async () => {
-    await db.updateTable('stp.channel').set({ status: 'DISABLED' }).where('channel_code', '=', 'ZAI').execute();
+    await db
+      .updateTable('stp.channel')
+      .set({ status: 'DISABLED' })
+      .where('channel_code', '=', 'ZAI')
+      .execute();
     try {
       const id = uniqueId('zai-disabled');
       await send(JSON.stringify(deposit(id))).expect(403);
       expect(await depositsFor(id)).toHaveLength(0);
     } finally {
-      await db.updateTable('stp.channel').set({ status: 'ACTIVE' }).where('channel_code', '=', 'ZAI').execute();
+      await db
+        .updateTable('stp.channel')
+        .set({ status: 'ACTIVE' })
+        .where('channel_code', '=', 'ZAI')
+        .execute();
     }
   });
 
@@ -2253,7 +2287,7 @@ export class WebhookController {
     operationId: 'receiveWebhook',
     summary: 'Receive a provider webhook',
     description:
-      'Called by a payment provider, not by the console. Authenticated by the provider\'s ' +
+      "Called by a payment provider, not by the console. Authenticated by the provider's " +
       'signature (for Zai, the `Webhooks-signature` header), not by a session. The original body ' +
       'is stored byte for byte, and a message already received is acknowledged without being ' +
       'processed again.\n\n' +
@@ -2357,7 +2391,7 @@ and in `apps/api/src/app.module.ts` add `import { WebhooksModule } from './modul
 
 - [ ] **Step 6: Check two assumptions before moving on**
 
-1. `SYSTEM_USER_ID` and `DATABASE` are exported from `apps/api/src/common/db/db.ts` (they are imported that way in `create-admin.ts`). 
+1. `SYSTEM_USER_ID` and `DATABASE` are exported from `apps/api/src/common/db/db.ts` (they are imported that way in `create-admin.ts`).
 2. `IntakeService.receive` for a duplicate `(source_address, event_id)` returns `DUPLICATE` rather than throwing, including under concurrency: read `RawMessageService.store` / `raw-message.repository.ts` for `ON CONFLICT` on `uq_raw_message_source_event`. If the concurrent case can raise a unique violation instead, map it in the controller's `catch` by treating `e instanceof ApiError && e.code` of the raw duplicate as `{ outcome: 'DUPLICATE' }`. Do not change `RawMessageService`.
 
 - [ ] **Step 7: Verify statically**
@@ -2379,23 +2413,25 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 10: Zai pre-live setup script
 
 **Files:**
+
 - Create: `apps/api/src/scripts/zai-prelive-setup.ts`
 - Create: `apps/api/src/scripts/zai-prelive-setup.spec.ts`
 - Create: `scripts/zai-prelive-setup.sh`
 - Modify: `package.json` (root)
 
 **Interfaces:**
+
 - Produces: `pnpm zai:prelive-setup -- --webhook-url https://<host>/api/v1/webhooks/zai [--apply]`. Default is a dry run that prints the requests with secrets masked; `--apply` sends them. Exports `buildPlan`, `mask` for the spec.
 
 Zai calls (verified against Zai's published specs, 2026-10-22):
 
-| Step | Call |
-|---|---|
-| token | `POST {STP_ZAI_AUTH_URL or https://au-0000.sandbox.auth.assemblypay.com/tokens}` body `{ grant_type: 'client_credentials', client_id, client_secret, scope }` → `{ access_token, expires_in, token_type }` |
-| key | `POST {STP_ZAI_API_URL or https://sandbox.au-0000.api.assemblypay.com}/webhooks/secret_key` body `{ secret_key }`, bearer |
-| list | `GET {API}/webhooks` (bearer) — find an existing `transactions` webhook |
-| create | `POST {API}/webhooks` body `{ url, object_type: 'transactions', enabled: true }` |
-| update | `PATCH {API}/webhooks/{id}` body `{ url, enabled: true }` — when one exists (Zai allows one enabled webhook per object type; an ngrok URL changes each run) |
+| Step   | Call                                                                                                                                                                                                       |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| token  | `POST {STP_ZAI_AUTH_URL or https://au-0000.sandbox.auth.assemblypay.com/tokens}` body `{ grant_type: 'client_credentials', client_id, client_secret, scope }` → `{ access_token, expires_in, token_type }` |
+| key    | `POST {STP_ZAI_API_URL or https://sandbox.au-0000.api.assemblypay.com}/webhooks/secret_key` body `{ secret_key }`, bearer                                                                                  |
+| list   | `GET {API}/webhooks` (bearer) — find an existing `transactions` webhook                                                                                                                                    |
+| create | `POST {API}/webhooks` body `{ url, object_type: 'transactions', enabled: true }`                                                                                                                           |
+| update | `PATCH {API}/webhooks/{id}` body `{ url, enabled: true }` — when one exists (Zai allows one enabled webhook per object type; an ngrok URL changes each run)                                                |
 
 - [ ] **Step 1: Write the spec** — `zai-prelive-setup.spec.ts`:
 
@@ -2482,7 +2518,13 @@ const REQUIRED = [
   'STP_ZAI_WEBHOOK_SECRET',
 ] as const;
 
-const SECRET_FIELDS = new Set(['client_id', 'client_secret', 'scope', 'secret_key', 'access_token']);
+const SECRET_FIELDS = new Set([
+  'client_id',
+  'client_secret',
+  'scope',
+  'secret_key',
+  'access_token',
+]);
 
 export interface Plan {
   readonly authUrl: string;
@@ -2494,7 +2536,10 @@ export interface Plan {
   readonly signingKey: string;
 }
 
-export function buildPlan(env: Readonly<Record<string, string | undefined>>, webhookUrl: string): Plan {
+export function buildPlan(
+  env: Readonly<Record<string, string | undefined>>,
+  webhookUrl: string,
+): Plan {
   const missing = REQUIRED.filter((name) => !env[name]?.trim());
   if (missing.length > 0) throw new Error(`missing in the environment: ${missing.join(', ')}`);
   if (!webhookUrl.startsWith('https://')) throw new Error('--webhook-url must start with https://');
@@ -2570,12 +2615,26 @@ export async function main(argv: readonly string[]): Promise<void> {
   }
   const bearer = String(token);
 
-  const key = await call(apply, '2 signing key', 'POST', `${plan.apiUrl}/webhooks/secret_key`, {
-    secret_key: plan.signingKey,
-  }, bearer);
+  const key = await call(
+    apply,
+    '2 signing key',
+    'POST',
+    `${plan.apiUrl}/webhooks/secret_key`,
+    {
+      secret_key: plan.signingKey,
+    },
+    bearer,
+  );
   if (apply && (key?.status ?? 0) >= 300) throw new Error('Zai refused the signing key');
 
-  const list = await call(apply, '3 existing webhooks', 'GET', `${plan.apiUrl}/webhooks`, undefined, bearer);
+  const list = await call(
+    apply,
+    '3 existing webhooks',
+    'GET',
+    `${plan.apiUrl}/webhooks`,
+    undefined,
+    bearer,
+  );
   const existing = apply ? findTransactionsWebhook(list?.json) : null;
   if (apply && list && list.status < 300 && existing === undefined) {
     const shape = list.json && typeof list.json === 'object' ? Object.keys(list.json) : [];
@@ -2583,23 +2642,37 @@ export async function main(argv: readonly string[]): Promise<void> {
   }
 
   if (existing) {
-    await call(apply, `4 update webhook ${existing}`, 'PATCH', `${plan.apiUrl}/webhooks/${existing}`, {
-      url: plan.webhookUrl,
-      enabled: true,
-    }, bearer);
+    await call(
+      apply,
+      `4 update webhook ${existing}`,
+      'PATCH',
+      `${plan.apiUrl}/webhooks/${existing}`,
+      {
+        url: plan.webhookUrl,
+        enabled: true,
+      },
+      bearer,
+    );
   } else {
-    await call(apply, '4 create webhook', 'POST', `${plan.apiUrl}/webhooks`, {
-      url: plan.webhookUrl,
-      object_type: 'transactions',
-      enabled: true,
-    }, bearer);
+    await call(
+      apply,
+      '4 create webhook',
+      'POST',
+      `${plan.apiUrl}/webhooks`,
+      {
+        url: plan.webhookUrl,
+        object_type: 'transactions',
+        enabled: true,
+      },
+      bearer,
+    );
   }
   console.log('done');
 }
 
 /** The id of the existing `transactions` webhook, `null` if there is none, `undefined` if the response is not understood. */
 function findTransactionsWebhook(json: unknown): string | null | undefined {
-  const list = Array.isArray(json) ? json : field(json, 'webhooks') ?? field(json, 'data');
+  const list = Array.isArray(json) ? json : (field(json, 'webhooks') ?? field(json, 'data'));
   if (!Array.isArray(list)) return undefined;
   for (const item of list) {
     if (field(item, 'object_type') === 'transactions' && typeof field(item, 'id') === 'string') {
@@ -2675,6 +2748,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ### Task 11: Documentation, OpenAPI, final checks
 
 **Files:**
+
 - Modify: `docs/superpowers/specs/2026-10-22-zai-webhook-channel-design.md` (order note)
 - Modify: `docs/PROJECT_OVERVIEW.md` (channels, connector contract, migration 19, env vars)
 - Regenerate: `docs/openapi.json`, `docs/openapi.yaml`
@@ -2711,7 +2785,7 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
    a. Fill `STP_ZAI_CLIENT_ID`, `STP_ZAI_CLIENT_SECRET`, `STP_ZAI_SCOPE` in `/Users/guannanruan/balance_ops_service/.env`; generate `STP_ZAI_WEBHOOK_SECRET` with `openssl rand -base64 48` and put it there too.
    b. `pnpm db:migrate` (already applied by Task 2; run again only on another machine).
    c. Start the API: `pnpm dev:api`. Start the tunnel to port 3100 with the ngrok already configured one level up.
-   d. `pnpm zai:prelive-setup -- --webhook-url https://<ngrok-host>/api/v1/webhooks/zai` (dry run), then add `--apply`. Zai sends `{ "message": "Zai callback test" }` while creating the webhook; **if creation fails with a signature error, the test message is unsigned and needs a decision** (spec §9, point 1).
+   d. `pnpm zai:prelive-setup -- --webhook-url https://<ngrok-host>/api/v1/webhooks/zai` (dry run), then add `--apply`. Zai sends `{ "message": "Zai callback test" }` while creating the webhook; **if creation fails with a signature error, the test message is unsigned and needs a decision** (spec §8, point 1).
    e. In Zai's pre-live: create a user, wallet and virtual account (needs Virtual Accounts enabled for the platform; `Verify User (Prelive Only)` helps), then simulate an NPP payin: `POST https://int-npp-master.platforms.prelive.assemblypayments.com/npp/receive-request` with `{ "amount": <cents>, "vaId": "<BSB+account>" }`.
    f. Expected: a `ZAI` raw message, a `deposit_transaction` row in `NEW` (then `WAITING_CONFIRM` with `NO_CUSTOMER_MATCH` after the next match run, because that path has no payer details). Replay by re-sending the same Zai event: `DUPLICATE`, still one deposit.
    g. Save the captured webhook body (values redacted) as the fixture for `zai-1` and replace the documented samples in `zai.adaptor.spec.ts`.
@@ -2723,23 +2797,22 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 **Spec coverage**
 
-| Spec item | Task |
-|---|---|
-| §1.1 shared webhook pipeline, `@Webhook()`, raw bytes, response policy | 8, 9 |
-| §1.2 connector framework + helpers | 3, 4 |
-| §1.3 Zai connector | 5, 6, 7 |
-| §1.4 migration | 2 |
-| §1.5 dev script | 10 |
+| Spec item                                                                                                       | Task                                                           |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| §1.1 shared webhook pipeline, `@Webhook()`, raw bytes, response policy                                          | 8, 9                                                           |
+| §1.2 connector framework + helpers                                                                              | 3, 4                                                           |
+| §1.3 Zai connector                                                                                              | 5, 6, 7                                                        |
+| §1.4 migration                                                                                                  | 2                                                              |
+| §1.5 dev script                                                                                                 | 10                                                             |
 | §4 connector interface, registry replaces separate registration, MANUAL as connector, `IntakeService` unchanged | 4 (derived `CHANNEL_ADAPTORS` keeps the constructor signature) |
-| §4.1 secret provider interface, env implementation | 7 |
-| §5 steps 1–6 | 8, 9 |
-| §6.1–6.3 verifier, event id, adaptor mapping | 5, 6, 7 |
-| §7 shared tools | 3 |
-| §8 Monoova left open | not built (by design) |
-| §9 pre-live procedure and open points | 10, 11 hand-off |
-| §11 migration | 2 |
-| §12 tests | tests in 1, 3, 4, 5, 6, 7, 9, 10 |
-| Config (`STP_ZAI_WEBHOOK_SECRET`, tolerance) | 1 |
+| §4.1 secret provider interface, env implementation                                                              | 7                                                              |
+| §5 steps 1–6                                                                                                    | 8, 9                                                           |
+| §6.1–6.3 verifier, event id, adaptor mapping                                                                    | 5, 6, 7                                                        |
+| §7 shared tools                                                                                                 | 3                                                              |
+| §8 pre-live procedure and open points                                                                           | 10, 11 hand-off                                                |
+| §10 migration                                                                                                   | 2                                                              |
+| §11 tests                                                                                                       | tests in 1, 3, 4, 5, 6, 7, 9, 10                               |
+| Config (`STP_ZAI_WEBHOOK_SECRET`, tolerance)                                                                    | 1                                                              |
 
 One deliberate difference from the spec's step order: authentication now runs **before** the channel/source status check, so a forged request cannot cost a database query; Task 11 Step 1 updates the spec to say so.
 

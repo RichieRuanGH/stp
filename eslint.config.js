@@ -66,7 +66,12 @@ export default tseslint.config(
     // Build scripts and CommonJS config files run under Node, not in a browser: `console`,
     // `process`, `module` and `__dirname` are globals there. Declared for these paths only, so
     // a stray `console.log` in console or API source is still an error.
-    files: ['scripts/**/*.{js,mjs}', '**/*.config.js', '**/*.config.cjs'],
+    files: [
+      'scripts/**/*.{js,mjs}',
+      'docs/project_description/**/*.mjs',
+      '**/*.config.js',
+      '**/*.config.cjs',
+    ],
     languageOptions: {
       globals: {
         console: 'readonly',

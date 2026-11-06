@@ -344,3 +344,28 @@ export async function listHistory(q: Queryable, txnId: string): Promise<readonly
   ];
   return rows.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
+
+/** A channel a deposit can have come from. */
+export interface ChannelRow {
+  readonly channelCode: string;
+  readonly channelName: string;
+  readonly status: string;
+}
+
+/**
+ * Every channel, switched on or not: a channel that has been switched off still has deposits, and
+ * they must stay findable. Read from the database, so a new channel appears the moment its
+ * migration has run.
+ */
+export async function listChannels(q: Queryable): Promise<readonly ChannelRow[]> {
+  const rows = await q
+    .selectFrom('stp.channel')
+    .select(['channel_code', 'channel_name', 'status'])
+    .orderBy('channel_code')
+    .execute();
+  return rows.map((r) => ({
+    channelCode: r.channel_code,
+    channelName: r.channel_name,
+    status: r.status,
+  }));
+}

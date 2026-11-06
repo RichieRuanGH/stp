@@ -217,7 +217,27 @@ describe('the deposits endpoints', () => {
     });
   });
 
-  it('lists Waiting Confirm oldest first', async () => {
+  it('lists the channels from the database, so a new channel needs no console change', async () => {
+    const cookie = await signIn();
+    const res = await request(server)
+      .get('/api/v1/deposits/channels')
+      .set('Cookie', cookie)
+      .expect(200);
+
+    const codes = (res.body as { channelCode: string }[]).map((c) => c.channelCode);
+    expect(codes).toEqual(expect.arrayContaining(['MANUAL', 'ZAI']));
+    expect(res.body[0]).toEqual({
+      channelCode: expect.any(String),
+      channelName: expect.any(String),
+      status: expect.any(String),
+    });
+  });
+
+  it('refuses the channel list to someone who is not signed in', async () => {
+    await request(server).get('/api/v1/deposits/channels').expect(401);
+  });
+
+  it('lists Waiting Confirm newest first, as the deposits list is', async () => {
     const cookie = await signIn();
     const res = await request(server)
       .get('/api/v1/deposits/waiting')
@@ -225,7 +245,7 @@ describe('the deposits endpoints', () => {
       .expect(200);
 
     const times = res.body.rows.map((r: { receivedAt: string }) => r.receivedAt);
-    expect([...times].sort()).toEqual(times);
+    expect([...times].sort().reverse()).toEqual(times);
     for (const row of res.body.rows) expect(row.status).toBe('WAITING_CONFIRM');
   });
 });

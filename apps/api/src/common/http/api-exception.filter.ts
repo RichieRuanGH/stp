@@ -33,7 +33,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (known) {
       // Expected refusals are not failures of this service; logged at debug, not error.
       this.log.debug({ requestId, code: known.code, status: known.status }, known.message);
-      res.status(known.status).json({ code: known.code, message: known.message, requestId });
+      res.status(known.status).json({
+        code: known.code,
+        message: known.message,
+        requestId,
+        ...(known.details ? { details: known.details } : {}),
+      });
       return;
     }
 

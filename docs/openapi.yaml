@@ -204,6 +204,107 @@ paths:
       summary: Change your own password
       tags:
         - Auth
+  /api/v1/webhooks/{channel}:
+    post:
+      description: >-
+        Called by a payment provider, not by the console. Authenticated by the provider's signature
+        (for Zai, the `Webhooks-signature` header), not by a session. The original body is stored
+        byte for byte, and a message already received is acknowledged without being processed again.
+
+
+        `401` bad, missing or stale signature (nothing is stored). `403 CHANNEL_DISABLED` the
+        channel or its source is switched off. `404` no such channel. `503` the channel has no
+        signing key configured.
+      operationId: receiveWebhook
+      parameters:
+        - name: channel
+          required: true
+          in: path
+          description: The channel code, in lower case.
+          schema:
+            example: zai
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookAck'
+      summary: Receive a provider webhook
+      tags:
+        - Webhooks
+      security: []
+  /api/v1/zai/connection:
+    get:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Whether credentials are configured and which Zai addresses are
+        used. Credentials and the webhook key are never returned; only whether the key is set.
+      operationId: getZaiConnection
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiConnectionStatusResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Read the Zai connection
+      tags:
+        - Zai connection
+  /api/v1/zai/connection/check:
+    post:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Really calls Zai's token endpoint, so it proves the client id,
+        secret and scope. Always 200: a refusal is `ok: false` with a reason, and the token is never
+        returned.
+      operationId: checkZaiConnection
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiConnectionCheckResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Fetch a token from Zai with the configured credentials
+      tags:
+        - Zai connection
   /api/v1/rooroo-ex/connection:
     get:
       description: >-
@@ -1352,6 +1453,7 @@ paths:
               - ROLE_GRANT
               - CREDENTIAL_RESET
               - MANUAL_ENTRY
+              - WITHDRAWAL_ENTRY
         - name: mine
           required: false
           in: query
@@ -1980,6 +2082,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
       summary: List the Waiting Confirm queue
+      tags:
+        - Deposits
+  /api/v1/deposits/channels:
+    get:
+      description: >-
+        Requires `DEPOSIT_VIEW`. Every channel in `stp.channel`, active or not, for the channel
+        filter. Read from the database, so a new channel appears without a console change.
+      operationId: listDepositChannels
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChannelResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: List the channels deposits come from
       tags:
         - Deposits
   /api/v1/deposits/counts:
@@ -3588,6 +3723,648 @@ paths:
       summary: Change a whitelist entry's label, note or status
       tags:
         - Whitelist
+  /api/v1/withdrawals/entry-sessions:
+    post:
+      description: >-
+        Requires `WITHDRAWAL_ENTRY`. Refuses a customer who is not ACTIVE or has no RooRooEx account
+        (422). Takes the entry lock; if someone else holds it the answer is 409 `CUSTOMER_LOCKED`
+        (with their name), unless `takeOver` is true, which replaces their lock in one step and is
+        audited. Then asks RooRooEx for the balance: if that fails the lock is released and the
+        answer is 503 `BALANCE_UNAVAILABLE`. The reserved amount is read before the balance. Only
+        currencies the customer holds are listed.
+      operationId: startWithdrawalEntrySession
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartEntrySessionDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntrySessionResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`CUSTOMER_NOT_FOUND`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`CUSTOMER_LOCKED`: another operator is entering for this customer.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`CUSTOMER_NOT_ACTIVE` or `CUSTOMER_HAS_NO_ACCOUNT`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: '`BALANCE_UNAVAILABLE`: RooRooEx could not be read.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: 'Choose a customer: take their entry lock and read their live balance'
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/entry-sessions/{token}/renew:
+    post:
+      description: >-
+        Requires `WITHDRAWAL_ENTRY`. Extends the lease by two minutes, never past the hard cap. Does
+        not call RooRooEx. 409 `ENTRY_LOCK_LOST` when the lock has lapsed or was taken over.
+      operationId: renewWithdrawalEntrySession
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: token
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryLeaseResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`ENTRY_LOCK_LOST`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Keep the entry lock alive
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/entry-sessions/{token}/refresh:
+    post:
+      description: >-
+        Requires `WITHDRAWAL_ENTRY`. Renews the lock and asks RooRooEx again. A failed read is 503
+        `BALANCE_UNAVAILABLE` but keeps the lock.
+      operationId: refreshWithdrawalEntrySession
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: token
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntrySessionResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`ENTRY_LOCK_LOST`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: '`BALANCE_UNAVAILABLE`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Read the live balance again
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/entry-sessions/{token}:
+    delete:
+      description: Requires `WITHDRAWAL_ENTRY`. Safe to repeat; an unknown token is not an error.
+      operationId: endWithdrawalEntrySession
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: token
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: 'Leave the customer: release the entry lock'
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/entry-locks/{customerId}:
+    delete:
+      description: >-
+        Requires `WITHDRAWAL_ENTRY`. For a lock that is stuck. The holder finds out at their next
+        renewal or save (409 `ENTRY_LOCK_LOST`). Audited. Does not touch reserved amounts, which
+        come from orders and requests, not from the lock. Safe to repeat.
+      operationId: unlockWithdrawalCustomer
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: customerId
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '204':
+          description: ''
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Remove a customer's entry lock, whoever holds it
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/entry-locks:
+    get:
+      description: >-
+        Requires `WITHDRAWAL_ENTRY`. Live locks only, with the holder's name. Pass the caller's own
+        `exceptSession` to leave their own out. The page uses it to grey customers out.
+      operationId: listWithdrawalEntryLocks
+      parameters:
+        - name: exceptSession
+          required: false
+          in: query
+          description: The caller's own session token, so their own lock is not reported as someone else's.
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryLocksResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Which customers someone is entering a withdrawal for
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/manual:
+    post:
+      description: |-
+        Requires `WITHDRAWAL_ENTRY` and the entry lock for the customer (`X-Entry-Session`, from
+        `POST /withdrawals/entry-sessions`). Reads the live RooRooEx balance and refuses an amount
+        above `available - reserved` (422 `INSUFFICIENT_AVAILABLE_BALANCE`, with the figures); a
+        balance that cannot be read is 503 `BALANCE_UNAVAILABLE`. Stores the order as `PENDING` and
+        releases the lock in the same transaction; the debit is sent to RooRooEx afterwards.
+
+        **Idempotency.** `Idempotency-Key` is required. A repeat is answered as the first was (200,
+        or 202 with the same request); the same key with different contents is 409.
+
+        **Second person.** When manual withdrawals need one (Approval Setting, `WITHDRAWAL_ENTRY`)
+        the answer is 202 `{ requestId, status: "PENDING" }` and nothing is stored yet; send
+        `reason` (400 `REASON_REQUIRED` without it). The pending request already counts as reserved.
+      operationId: enterWithdrawalManually
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: X-Entry-Session
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: ^[\w.:-]{8,200}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualWithdrawalDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WithdrawalEnteredResponse'
+        '202':
+          description: 'A second person must approve: `WithdrawalRequestedResponse`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`ENTRY_LOCK_LOST`, `DUPLICATE_TRANSACTION_ID` or `IDEMPOTENCY_KEY_REUSED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >-
+            `INSUFFICIENT_AVAILABLE_BALANCE`, `INVALID_AMOUNT`, `CUSTOMER_NOT_ACTIVE` or
+            `CUSTOMER_HAS_NO_ACCOUNT`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: '`BALANCE_UNAVAILABLE`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Enter a withdrawal by hand
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals:
+    get:
+      description: >-
+        Any signed-in role. Filter by `status`, `customerId`, or `search` (transaction id or
+        customer name, contains, case-insensitive; `%` and `_` are ordinary characters).
+      operationId: listWithdrawals
+      parameters:
+        - name: status
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - PENDING
+              - PROCESSING
+              - DONE
+              - FAILED
+              - NEEDS_REVIEW
+        - name: customerId
+          required: false
+          in: query
+          schema:
+            format: uuid
+            type: string
+        - name: search
+          required: false
+          in: query
+          description: Contains, case-insensitive, on the transaction id or the customer's name.
+          schema:
+            maxLength: 200
+            type: string
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            type: number
+        - name: offset
+          required: false
+          in: query
+          schema:
+            minimum: 0
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WithdrawalListResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: List withdrawals, newest first
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/{id}:
+    get:
+      description: >-
+        Any signed-in role. The calls are summaries (result, status, error, duration); the request
+        and response bodies are not returned.
+      operationId: getWithdrawal
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WithdrawalDetailResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`WITHDRAWAL_NOT_FOUND`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: One withdrawal, with its history and the calls made to RooRooEx
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/{id}/resolve:
+    post:
+      description: >-
+        Requires `WITHDRAWAL_RESOLVE`. For a `NEEDS_REVIEW` order, after checking Integral:
+        `DEBITED` makes it `DONE`, `NOT_DEBITED` makes it `FAILED`. Either way the reserved amount
+        is released and the order is never sent again. A note of at least five characters is
+        required. Calls nothing on RooRooEx.
+      operationId: resolveWithdrawal
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveWithdrawalDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WithdrawalResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`WITHDRAWAL_NOT_FOUND`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`ALREADY_RESOLVED`: closed already, or not waiting for review.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`NOTE_TOO_SHORT`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Close a withdrawal whose outcome was not known
+      tags:
+        - Withdrawals
 info:
   title: STP Middleware API
   description: |-
@@ -3737,6 +4514,33 @@ components:
           type: boolean
       required:
         - ok
+    WebhookAck:
+      type: object
+      properties:
+        outcome:
+          enum:
+            - CONVERTED
+            - DUPLICATE
+            - IGNORED
+            - PARSE_FAILED
+            - ALREADY_PROCESSED
+          type: string
+          description: >-
+            What was done with the message. `CONVERTED`: a deposit was created. `DUPLICATE`: already
+            received, nothing done. `IGNORED`: stored, not a completed deposit. `PARSE_FAILED`:
+            stored, could not be read; an operator will look. `ALREADY_PROCESSED`: the transaction
+            is already on record.
+        rawMessageId:
+          type: string
+          description: The stored original, when one was stored. A bigint, carried as text.
+      required:
+        - outcome
+    ZaiConnectionStatusResponse:
+      type: object
+      properties: {}
+    ZaiConnectionCheckResponse:
+      type: object
+      properties: {}
     RooRooConnectionResponse:
       type: object
       properties: {}
@@ -4626,6 +5430,22 @@ components:
       required:
         - rows
         - total
+    ChannelResponse:
+      type: object
+      properties:
+        channelCode:
+          type: string
+        channelName:
+          type: string
+        status:
+          type: string
+          description: >-
+            ACTIVE or INACTIVE. A switched-off channel is still listed: its deposits are still
+            there.
+      required:
+        - channelCode
+        - channelName
+        - status
     StageCountsResponse:
       type: object
       properties:
@@ -5608,5 +6428,249 @@ components:
           type: string
           description: Required when re-enabling an entry for an account another customer now uses.
           maxLength: 1000
+    StartEntrySessionDto:
+      type: object
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        takeOver:
+          type: boolean
+          description: >-
+            Take the customer's lock from whoever holds it, in one step, instead of being refused.
+            The
+
+            console sets it only after the operator has confirmed they are interrupting someone.
+      required:
+        - customerId
+    EntrySessionResponse:
+      type: object
+      properties: {}
+    EntryLeaseResponse:
+      type: object
+      properties: {}
+    EntryLocksResponse:
+      type: object
+      properties: {}
+    ManualWithdrawalDto:
+      type: object
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        transactionId:
+          type: string
+          description: Sent to RooRooEx as the external transaction id, so it must be one it accepts.
+        currency:
+          type: string
+          description: A RooRooEx currency code, one of those the customer holds.
+          minLength: 1
+          maxLength: 50
+        amount:
+          type: string
+          description: 'A STRING, never a number: `numeric(38,18)` outgrows a JavaScript number.'
+          maxLength: 60
+        note:
+          type: string
+          maxLength: 1000
+        reason:
+          type: string
+          description: >-
+            For the person who approves, when a second person is required. Not stored with the
+            order.
+          maxLength: 1000
+      required:
+        - customerId
+        - transactionId
+        - currency
+        - amount
+    WithdrawalResponse:
+      type: object
+      properties:
+        withdrawalId:
+          type: string
+        externalTransactionId:
+          type: string
+        customerId:
+          type: string
+        customerName:
+          type: string
+        currency:
+          type: string
+        amount:
+          type: string
+        note:
+          type: string
+          nullable: true
+        status:
+          enum:
+            - FAILED
+            - PROCESSING
+            - DONE
+            - PENDING
+            - NEEDS_REVIEW
+          type: string
+        failureReason:
+          type: string
+          nullable: true
+          description: Why it failed or needs review. Null otherwise.
+        roorooTransactionId:
+          type: string
+          nullable: true
+          description: RooRooEx's own id for the debit, once confirmed.
+        balanceAfter:
+          type: string
+          nullable: true
+        availableAfter:
+          type: string
+          nullable: true
+        roorooAvailableAtEntry:
+          type: string
+          description: 'What the check at entry saw: RooRooEx''s available balance, what was reserved, and when.'
+        reservedAtEntry:
+          type: string
+        checkedAt:
+          type: string
+        enteredByName:
+          type: string
+        resolvedByName:
+          type: string
+          nullable: true
+        resolvedAt:
+          type: string
+          nullable: true
+        resolutionNote:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - withdrawalId
+        - externalTransactionId
+        - customerId
+        - customerName
+        - currency
+        - amount
+        - note
+        - status
+        - failureReason
+        - roorooTransactionId
+        - balanceAfter
+        - availableAfter
+        - roorooAvailableAtEntry
+        - reservedAtEntry
+        - checkedAt
+        - enteredByName
+        - resolvedByName
+        - resolvedAt
+        - resolutionNote
+        - createdAt
+        - updatedAt
+    WithdrawalEnteredResponse:
+      type: object
+      properties:
+        withdrawal:
+          $ref: '#/components/schemas/WithdrawalResponse'
+      required:
+        - withdrawal
+    WithdrawalListResponse:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/WithdrawalResponse'
+        total:
+          type: number
+      required:
+        - rows
+        - total
+    WithdrawalHistoryResponse:
+      type: object
+      properties:
+        fromStatus:
+          type: string
+          nullable: true
+        toStatus:
+          type: string
+        changedByName:
+          type: string
+        reason:
+          type: string
+          nullable: true
+        changedAt:
+          type: string
+      required:
+        - fromStatus
+        - toStatus
+        - changedByName
+        - reason
+        - changedAt
+    WithdrawalCallResponse:
+      type: object
+      properties:
+        attemptNo:
+          type: number
+        result:
+          type: string
+          enum:
+            - SUCCESS
+            - RETRYABLE
+            - FATAL
+        httpStatus:
+          type: number
+          nullable: true
+        errorMessage:
+          type: string
+          nullable: true
+        durationMs:
+          type: number
+        calledAt:
+          type: string
+      required:
+        - attemptNo
+        - result
+        - httpStatus
+        - errorMessage
+        - durationMs
+        - calledAt
+    WithdrawalDetailResponse:
+      type: object
+      properties:
+        withdrawal:
+          $ref: '#/components/schemas/WithdrawalResponse'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/WithdrawalHistoryResponse'
+        calls:
+          type: array
+          items:
+            $ref: '#/components/schemas/WithdrawalCallResponse'
+      required:
+        - withdrawal
+        - history
+        - calls
+    ResolveWithdrawalDto:
+      type: object
+      properties:
+        outcome:
+          type: string
+          description: '`DEBITED`: Integral shows the customer was debited. `NOT_DEBITED`: it shows nothing was.'
+          enum:
+            - DEBITED
+            - NOT_DEBITED
+        note:
+          type: string
+          description: 'What was checked and where: at least five characters.'
+          maxLength: 1000
+        roorooTransactionId:
+          type: string
+          description: Integral's own transaction id, when the person resolving has it.
+      required:
+        - outcome
+        - note
 security:
   - sessionCookie: []

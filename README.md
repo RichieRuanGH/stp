@@ -42,28 +42,23 @@ system is retired, the contents of `stp/` move up to the root.
 
 Recorded in `docs/design/decisions.md`.
 
-## Status: phase 1 — interface only
+## Status
 
-No API, no database, no mock data.
+The console and `apps/api` are built and run together: sign-in and roles, deposit entry (by hand and
+by Zai webhook), the match engine and crediting on RooRooEx, customers and whitelist, approvals and
+the access policy, and withdrawal entry (debit on RooRooEx, with a live balance check and a
+per-customer entry lock). The navigation groups the deposit and withdrawal pages under
+**Transactions**.
 
-**Built:** the shell (navigation rail, breadcrumbs, EN/中文, theme following the system,
-operator/admin view switch), login, system chooser, manual entry, deposit transactions,
-Waiting Confirm, customers and whitelist, plus seventeen placeholder pages that show the
-prototype's description of each future page.
+What each part does, its tables, its API and what is not built yet: `docs/PROJECT_OVERVIEW.md`.
+Designs for recent work: `docs/superpowers/specs/`.
+
+**Not built:** exchange, reports, risk, SSO and TOTP; the external payout of a withdrawal.
 
 **Look:** `apps/console/src/styles/prototype.css` is a verbatim copy of
 `docs/design/frontend/console-prototype.html`'s stylesheet and is never edited; components use
 the prototype's class names. Anything extra is in `styles/extras.css`. Fonts are the system
 fonts (no Google Fonts request).
 
-**Not built:** anything that needs data. `apps/console/src/api/` returns empty results
-everywhere — see its README. `src/app/auth-state.tsx` authenticates nobody.
-
-**Needs review:** the manual entry page (the prototype has none, so its fields are derived
-rather than approved).
-
-**Known gap:** the whitelist form has no Label or Currency input yet; both are NOT NULL in
-`customer.whitelist_entry`. Added when the form is wired to the API.
-
-**Next:** `apps/api` (NestJS + Kysely, migrations from the three DDL files), then mock data,
-then unified login. Decisions for this phase: `docs/design/decisions.md` §10.
+**Toolchain:** the target Node version (22 in `.nvmrc`, 26 on the build machine) still needs
+confirming before a release.

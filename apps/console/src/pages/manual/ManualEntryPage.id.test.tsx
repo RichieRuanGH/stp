@@ -51,8 +51,8 @@ describe('ManualEntryPage: the Transaction ID', () => {
   it('can be typed by hand', async () => {
     const user = userEvent.setup();
     mount();
-    await user.type(screen.getByLabelText(/Transaction ID/), 'MY-OWN_ID.01');
-    expect(screen.getByLabelText(/Transaction ID/)).toHaveValue('MY-OWN_ID.01');
+    await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), 'MY-OWN_ID.01');
+    expect(screen.getByLabelText(/^Transaction ID(?! source)/)).toHaveValue('MY-OWN_ID.01');
   });
 
   it('offers EventID and Random as radio buttons, named only, with EventID chosen', () => {
@@ -71,7 +71,9 @@ describe('ManualEntryPage: the Transaction ID', () => {
 
     await user.click(screen.getByRole('button', { name: 'Generate ID' }));
 
-    await waitFor(() => expect(screen.getByLabelText(/Transaction ID/)).toHaveValue('3545504999'));
+    await waitFor(() =>
+      expect(screen.getByLabelText(/^Transaction ID(?! source)/)).toHaveValue('3545504999'),
+    );
     expect(spy).toHaveBeenCalledOnce();
   });
 
@@ -83,7 +85,7 @@ describe('ManualEntryPage: the Transaction ID', () => {
     await user.click(screen.getByRole('radio', { name: 'Random' }));
     await user.click(screen.getByRole('button', { name: 'Generate ID' }));
 
-    expect((screen.getByLabelText(/Transaction ID/) as HTMLInputElement).value).toMatch(
+    expect((screen.getByLabelText(/^Transaction ID(?! source)/) as HTMLInputElement).value).toMatch(
       /^RooRoo_STP_[0-9A-F]{12}$/,
     );
     expect(spy).not.toHaveBeenCalled();
@@ -93,12 +95,12 @@ describe('ManualEntryPage: the Transaction ID', () => {
     const user = userEvent.setup();
     mount();
     await user.click(screen.getByRole('radio', { name: 'Random' }));
-    await user.type(screen.getByLabelText(/Transaction ID/), 'typed');
+    await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), 'typed');
 
     await user.click(screen.getByRole('button', { name: 'Generate ID' }));
-    const first = (screen.getByLabelText(/Transaction ID/) as HTMLInputElement).value;
+    const first = (screen.getByLabelText(/^Transaction ID(?! source)/) as HTMLInputElement).value;
     await user.click(screen.getByRole('button', { name: 'Generate ID' }));
-    const second = (screen.getByLabelText(/Transaction ID/) as HTMLInputElement).value;
+    const second = (screen.getByLabelText(/^Transaction ID(?! source)/) as HTMLInputElement).value;
 
     expect(first).toMatch(/^RooRoo_STP_/);
     expect(second).toMatch(/^RooRoo_STP_/);
@@ -118,7 +120,7 @@ describe('ManualEntryPage: the Transaction ID', () => {
     expect(alert).toHaveTextContent(/Could not get an ID from RooRooEx/);
     expect(alert).toHaveTextContent(/not set up/);
     expect(alert).toHaveTextContent(/Choose Random/);
-    expect(screen.getByLabelText(/Transaction ID/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Transaction ID(?! source)/)).toHaveValue('');
   });
 
   it('refuses characters RooRooEx cannot be given, before anything is sent', async () => {
@@ -126,8 +128,7 @@ describe('ManualEntryPage: the Transaction ID', () => {
     const user = userEvent.setup();
     mount();
 
-    await user.type(screen.getByLabelText(/Transaction ID/), 'has a space/slash');
-    await user.type(screen.getByLabelText(/Asset or currency/), 'AUD');
+    await user.type(screen.getByLabelText(/^Transaction ID(?! source)/), 'has a space/slash');
     await user.type(screen.getByLabelText(/Gross amount/), '1');
     await user.click(screen.getByRole('button', { name: /Save deposit/ }));
 

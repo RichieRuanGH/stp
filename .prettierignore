@@ -18,3 +18,12 @@ db/migrations/
 # `pnpm api:openapi:check`. Reformatting it would make that check fail on a file nobody edited.
 docs/openapi.json
 docs/openapi.yaml
+
+# The module write-ups and the script that turns them into HTML (`build_html.mjs` reads their
+# structure), the HTML it writes and its settings. Reformatting the sources could change what the
+# script reads, and the outputs are regenerated.
+docs/project_description/
+
+# Postman collections exported from Zai and Integral, kept as they came.
+channel/zai/*.postman_collection.json
+docs/*.postman_collection*.json

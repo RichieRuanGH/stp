@@ -14,14 +14,21 @@
 
 /** The one error shape the API returns. `requestId` is added by the exception filter. */
 export class ApiError extends Error {
+  /**
+   * Facts a client needs to act on the refusal, such as who holds a lock or the figures behind a
+   * balance refusal. Returned as `details`; like the message, nothing here may be sensitive.
+   */
+  readonly details: Readonly<Record<string, unknown>> | undefined;
+
   constructor(
     readonly status: number,
     readonly code: string,
     message: string,
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; details?: Readonly<Record<string, unknown>> },
   ) {
-    super(message, options);
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'ApiError';
+    this.details = options?.details;
   }
 }
 
@@ -46,6 +53,11 @@ const UNIQUE_CONFLICTS: Record<string, { code: string; message: string }> = {
     message: 'This transaction ID was already entered.',
   },
   ux_txn_manual_txn_id_ci: {
+    code: 'DUPLICATE_TRANSACTION_ID',
+    message: 'This transaction ID was already entered.',
+  },
+  // A withdrawal's external transaction id, compared without regard to case.
+  ux_withdrawal_external_id: {
     code: 'DUPLICATE_TRANSACTION_ID',
     message: 'This transaction ID was already entered.',
   },

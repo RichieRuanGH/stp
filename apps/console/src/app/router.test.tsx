@@ -128,7 +128,7 @@ describe('router', () => {
         <RouterProvider router={router} />
       </AppShellProviders>,
     );
-    await user.type(await screen.findByLabelText(/Username/), 'lena');
+    await user.type(await screen.findByLabelText(/Email \/ username/), 'lena');
     await user.type(screen.getByLabelText(/Password/), 'a-password');
     await user.click(screen.getByRole('button', { name: /Sign in/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/customers/whitelist'));
@@ -144,7 +144,7 @@ describe('router', () => {
         <RouterProvider router={router} />
       </AppShellProviders>,
     );
-    await user.type(await screen.findByLabelText(/Username/), 'lena');
+    await user.type(await screen.findByLabelText(/Email \/ username/), 'lena');
     await user.type(screen.getByLabelText(/Password/), 'a-password');
     await user.click(screen.getByRole('button', { name: /Sign in/ }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/choose'));

@@ -117,7 +117,7 @@ const bankEntry = (over: Record<string, unknown> = {}) => ({
   customerId,
   entryType: 'FIAT_ACCOUNT',
   label: 'Operating account',
-  currency: 'AUD',
+  currencies: ['AUD'],
   accountName: 'Harbour Lane Capital',
   ...entryAccountOf(uniqueBankAccount()),
   ...over,
@@ -127,7 +127,7 @@ const cryptoEntry = (over: Record<string, unknown> = {}) => ({
   customerId,
   entryType: 'CRYPTO_ADDRESS',
   label: 'Treasury wallet',
-  currency: 'USDT_ERC20',
+  currencies: ['USDT_ERC20'],
   network: 'ethereum',
   address: uniqueEvmAddress(),
   ...over,
@@ -152,13 +152,14 @@ describe('POST /whitelist', () => {
       }),
     ).expect(201);
 
-    expect(res.body).toMatchObject({
+    // One entry per asset: a create asks for `currencies`, and answers `{ entries }`.
+    expect(res.body.entries).toHaveLength(1);
+    expect(res.body.entries[0]).toMatchObject({
       customerId,
       entryType: 'FIAT_ACCOUNT',
       status: 'ACTIVE',
       // Separators gone. Asserted against the digits that went in, so the test says what the
-      // rule is instead of restating one example of it. In full: the creator is holding the
-      // details already, and a list reply is where they are masked.
+      // rule is instead of restating one example of it. Always in full, as a list is.
       institutionCode: plain.institutionCode,
       accountNumber: plain.accountNumber,
     });
@@ -168,14 +169,14 @@ describe('POST /whitelist', () => {
     const address = uniqueEvmAddress();
     const res = await post(cryptoEntry({ address, network: 'ethereum' })).expect(201);
 
-    expect(res.body.network).toBe('ETHEREUM');
+    expect(res.body.entries[0].network).toBe('ETHEREUM');
     // Lower case for an EVM address, as a deposit's sender is stored.
-    expect(res.body.address).toBe(address.toLowerCase());
+    expect(res.body.entries[0].address).toBe(address.toLowerCase());
   });
 
   it('writes the change log and audit event the database insists on', async () => {
     const res = await post(bankEntry()).expect(201);
-    const entryId = res.body.entryId as string;
+    const entryId = res.body.entries[0].entryId as string;
 
     const log = await db
       .selectFrom('customer.change_log')
@@ -248,14 +249,10 @@ describe('POST /whitelist', () => {
 });
 
 describe('GET /whitelist', () => {
-  it('masks the account details for a reader without CUSTOMER_VIEW_FULL', async () => {
+  it('shows the account details in full to every reader, a viewer included', async () => {
     /**
-     * The guide section 11: "Responses mask whitelist account numbers/addresses unless the
-     * user has CUSTOMER_VIEW_FULL (and that view is audited)."
-     *
-     * The whitelist is the list of accounts belonging to customers. Returned unmasked to every
-     * reader it is a copy of the customer book, and the masking elsewhere in the system would
-     * be pointless while this endpoint hands the same values out.
+     * Decided 2026-10-15: an operator choosing a sender account has to tell two accounts apart,
+     * and a masked number invites choosing the wrong one. The audit log still masks them.
      */
     const account = uniqueBankAccount();
     await post(bankEntry({ ...entryAccountOf(account) })).expect(201);
@@ -265,55 +262,24 @@ describe('GET /whitelist', () => {
       .set('Cookie', viewer)
       .expect(200);
 
-    const body = JSON.stringify(res.body);
-    expect(body).not.toContain(account.accountNumber);
-    expect(body).toContain(`****${account.accountNumber.slice(-4)}`);
-    // The institution code names a bank, not an account: it stays readable.
+    expect(JSON.stringify(res.body)).toContain(account.accountNumber);
     expect(res.body.rows[0]?.institutionCode).toBe(account.institutionCode);
   });
 
-  it('shows the details to a reader who holds CUSTOMER_VIEW_FULL', async () => {
+  it('treats the old full flag as nothing: same answer, no permission needed', async () => {
     const account = uniqueBankAccount();
     await post(bankEntry({ ...entryAccountOf(account) })).expect(201);
 
-    const res = await request(server)
-      .get(`/api/v1/whitelist?customerId=${customerId}&full=true`)
-      .set('Cookie', operator)
-      .expect(200);
-
-    expect(JSON.stringify(res.body)).toContain(account.accountNumber);
+    for (const cookie of [operator, viewer]) {
+      const res = await request(server)
+        .get(`/api/v1/whitelist?customerId=${customerId}&full=true`)
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(JSON.stringify(res.body)).toContain(account.accountNumber);
+    }
   });
 
-  it('records the unmasked view, which is the point of it being a permission', async () => {
-    const requestId = uniqueId('wl-view');
-    await request(server)
-      .get(`/api/v1/whitelist?customerId=${customerId}&full=true`)
-      .set('Cookie', operator)
-      .set('x-request-id', requestId)
-      .expect(200);
-
-    const events = await db
-      .selectFrom('audit.event_log')
-      .select(['event_type', 'category', 'object_table'])
-      .where('request_id', '=', requestId)
-      .execute();
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      event_type: 'SENSITIVE_VIEWED',
-      category: 'DATA_VIEW',
-      object_table: 'customer.whitelist_entry',
-    });
-  });
-
-  it('refuses the unmasked view to a reader without the permission', async () => {
-    const res = await request(server)
-      .get(`/api/v1/whitelist?customerId=${customerId}&full=true`)
-      .set('Cookie', viewer)
-      .expect(403);
-    expect(res.body.code).toBe('PERMISSION_DENIED');
-  });
-
-  it('records nothing for an ordinary masked read', async () => {
+  it('records nothing for reading the list', async () => {
     // A DATA_VIEW event for every list page would bury the views that matter.
     const requestId = uniqueId('wl-plain');
     await request(server)
@@ -336,7 +302,7 @@ describe('PATCH /whitelist/:id', () => {
     // decisions.md §5: disabling takes effect immediately and needs no approval. The match
     // engine only considers ACTIVE entries.
     const created = await post(bankEntry()).expect(201);
-    const entryId = created.body.entryId as string;
+    const entryId = created.body.entries[0].entryId as string;
 
     const res = await patch(entryId, { status: 'DISABLED' }).expect(200);
     expect(res.body.status).toBe('DISABLED');
@@ -355,7 +321,7 @@ describe('PATCH /whitelist/:id', () => {
     // moves between customers — which is why disabling is immediate.
     const account = uniqueBankAccount();
     const first = await post(bankEntry({ ...entryAccountOf(account) })).expect(201);
-    await patch(first.body.entryId as string, { status: 'DISABLED' }).expect(200);
+    await patch(first.body.entries[0].entryId as string, { status: 'DISABLED' }).expect(200);
 
     await post(bankEntry({ ...entryAccountOf(account) })).expect(201);
   });
@@ -367,17 +333,25 @@ describe('PATCH /whitelist/:id', () => {
      * of this one — so the history of what used to belong to the customer survives.
      */
     const created = await post(bankEntry()).expect(201);
-    await patch(created.body.entryId as string, { entryType: 'CRYPTO_ADDRESS' }).expect(400);
-    await patch(created.body.entryId as string, { accountNumber: '99999999' }).expect(400);
-    await patch(created.body.entryId as string, { institutionCode: '999999' }).expect(400);
+    await patch(created.body.entries[0].entryId as string, { entryType: 'CRYPTO_ADDRESS' }).expect(
+      400,
+    );
+    await patch(created.body.entries[0].entryId as string, { accountNumber: '99999999' }).expect(
+      400,
+    );
+    await patch(created.body.entries[0].entryId as string, { institutionCode: '999999' }).expect(
+      400,
+    );
   });
 
   it('changes the label without touching the account', async () => {
     const created = await post(bankEntry()).expect(201);
-    const res = await patch(created.body.entryId as string, { label: 'Renamed' }).expect(200);
+    const res = await patch(created.body.entries[0].entryId as string, { label: 'Renamed' }).expect(
+      200,
+    );
     expect(res.body.label).toBe('Renamed');
-    expect(res.body.institutionCode).toBe(created.body.institutionCode);
-    expect(res.body.accountNumber).toBe(created.body.accountNumber);
+    expect(res.body.institutionCode).toBe(created.body.entries[0].institutionCode);
+    expect(res.body.accountNumber).toBe(created.body.entries[0].accountNumber);
   });
 
   it('reports an entry that does not exist', async () => {
@@ -387,7 +361,7 @@ describe('PATCH /whitelist/:id', () => {
 
   it('refuses someone without CUSTOMER_EDIT', async () => {
     const created = await post(bankEntry()).expect(201);
-    await patch(created.body.entryId as string, { label: 'x' }, viewer).expect(403);
+    await patch(created.body.entries[0].entryId as string, { label: 'x' }, viewer).expect(403);
   });
 });
 
@@ -426,7 +400,7 @@ describe('GET /whitelist/counts', () => {
      */
     const owner = await newCustomer();
     const made = await post(bankEntry({ customerId: owner })).expect(201);
-    await patch(made.body.entryId as string, { status: 'DISABLED' }).expect(200);
+    await patch(made.body.entries[0].entryId as string, { status: 'DISABLED' }).expect(200);
 
     const res = await counts(`?customerId=${owner}`).expect(200);
     expect(res.body.FIAT_ACCOUNT).toBe(1);

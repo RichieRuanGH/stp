@@ -89,14 +89,19 @@ describe('the OpenAPI document', () => {
   });
 
   it('marks exactly the routes that need no session as public', () => {
-    // Hand-written on purpose: these are the three `@Public()` routes. A fourth appearing here
+    // Hand-written on purpose: these are the three `@Public()` routes and the `@Webhook()` route. A fifth appearing here
     // is either a route that really became public — which deserves a second look — or the
     // derivation from `@Public()` breaking.
     const open = operations()
       .filter(({ op }) => Array.isArray(op.security) && op.security.length === 0)
       .map(({ route }) => route)
       .sort();
-    expect(open).toEqual(['GET /healthz', 'GET /readyz', 'POST /api/v1/auth/login']);
+    expect(open).toEqual([
+      'GET /healthz',
+      'GET /readyz',
+      'POST /api/v1/auth/login',
+      'POST /api/v1/webhooks/{channel}',
+    ]);
   });
 
   it('requires the session cookie everywhere else, under its configured name', () => {
@@ -109,11 +114,23 @@ describe('the OpenAPI document', () => {
   });
 
   it('says every write needs the X-Requested-With header, as SessionGuard does', () => {
-    const writes = operations().filter(({ route }) => !route.startsWith('GET '));
+    const writes = operations().filter(
+      ({ route }) => !route.startsWith('GET ') && !route.includes('/api/v1/webhooks/'),
+    );
     expect(writes.length).toBeGreaterThan(0);
     for (const { op } of writes) {
       expect(op.parameters).toContainEqual(
         expect.objectContaining({ name: 'X-Requested-With', in: 'header', required: true }),
+      );
+    }
+  });
+
+  it('does not ask a webhook to send X-Requested-With: a provider cannot', () => {
+    const hooks = operations().filter(({ route }) => route.includes('/api/v1/webhooks/'));
+    expect(hooks.length).toBeGreaterThan(0);
+    for (const { op } of hooks) {
+      expect(op.parameters ?? []).not.toContainEqual(
+        expect.objectContaining({ name: 'X-Requested-With' }),
       );
     }
   });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as customersApi from '../../api/customers';
 import * as depositsApi from '../../api/deposits';
 import type { Customer, Deposit } from '../../api/types';
+import { AuthProvider } from '../../app/auth-state';
 import { LangProvider } from '../../app/lang-state';
 import { CustomersPage } from '../customers/CustomersPage';
 import { DepositsPage } from './DepositsPage';
@@ -15,7 +16,9 @@ function mount(ui: React.ReactNode, route: string) {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[route]}>
-        <LangProvider>{ui}</LangProvider>
+        <LangProvider>
+          <AuthProvider>{ui}</AuthProvider>
+        </LangProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );

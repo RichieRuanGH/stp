@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { loadConfig } from './app-config';
+import { loadConfig, webhookSecretsFor } from './app-config';
 
 /**
  * The guide's rule: "App refuses to start on missing or bad config." A service that starts
@@ -162,5 +162,121 @@ describe('loadConfig: RooRooEx', () => {
     const c = loadConfig({ ...VALID, ROOROO_EX_MODE: 'http', SECRET_BOX_KEY: key }).roorooEx;
     expect(c.mode).toBe('http');
     expect(c.secretBoxKey).toBe(key);
+  });
+});
+
+describe('loadConfig: webhooks', () => {
+  const SECRET = 'zai-test-secret-0123456789abcdefghijkl';
+
+  it('has no Zai secret and a five minute tolerance by default', () => {
+    const config = loadConfig({ ...VALID });
+    expect(config.webhooks.zaiSecret).toBeNull();
+    expect(config.webhooks.toleranceSeconds).toBe(300);
+  });
+
+  it('reads the Zai secret and the tolerance', () => {
+    const config = loadConfig({
+      ...VALID,
+      ZAI_WEBHOOK_SECRET: SECRET,
+      WEBHOOK_TOLERANCE_SECONDS: '120',
+    });
+    expect(config.webhooks.zaiSecret).toBe(SECRET);
+    expect(config.webhooks.toleranceSeconds).toBe(120);
+  });
+
+  it('trims stray whitespace around the Zai secret, as the setup script does', () => {
+    expect(loadConfig({ ...VALID, ZAI_WEBHOOK_SECRET: `  ${SECRET}\n` }).webhooks.zaiSecret).toBe(
+      SECRET,
+    );
+  });
+
+  it('treats an empty Zai secret as not set', () => {
+    expect(loadConfig({ ...VALID, ZAI_WEBHOOK_SECRET: '' }).webhooks.zaiSecret).toBeNull();
+  });
+
+  it('refuses a secret under 32 characters, without printing it', () => {
+    const short = 'short-secret-value';
+    let message = '';
+    try {
+      loadConfig({ ...VALID, ZAI_WEBHOOK_SECRET: short });
+    } catch (e) {
+      message = e instanceof Error ? e.message : String(e);
+    }
+    expect(message).toContain('ZAI_WEBHOOK_SECRET');
+    expect(message).not.toContain(short);
+  });
+
+  it("reads a channel's own key, a shared key, and several keys for a rotation", () => {
+    const w = loadConfig({
+      ...VALID,
+      WEBHOOK_SECRET: 'shared-key-0123456789',
+      WEBHOOK_SECRET_BCB: ' bcb-new-key-0123456789 , bcb-old-key-0123456789 ',
+    }).webhooks;
+    expect(w.sharedSecrets).toEqual(['shared-key-0123456789']);
+    expect(w.secrets['BCB']).toEqual(['bcb-new-key-0123456789', 'bcb-old-key-0123456789']);
+    expect(webhookSecretsFor(w, 'BCB')).toEqual([
+      'bcb-new-key-0123456789',
+      'bcb-old-key-0123456789',
+    ]);
+    expect(webhookSecretsFor(w, 'CAPAY')).toEqual(['shared-key-0123456789']);
+  });
+
+  it("puts Zai's own variable first and lets Zai use the shared key only when it has neither", () => {
+    const own = loadConfig({
+      ...VALID,
+      ZAI_WEBHOOK_SECRET: SECRET,
+      WEBHOOK_SECRET: 'shared-key-0123456789',
+    });
+    expect(webhookSecretsFor(own.webhooks, 'ZAI')).toEqual([SECRET]);
+    const shared = loadConfig({ ...VALID, WEBHOOK_SECRET: 'shared-key-0123456789' });
+    expect(webhookSecretsFor(shared.webhooks, 'ZAI')).toEqual(['shared-key-0123456789']);
+    expect(webhookSecretsFor(loadConfig({ ...VALID }).webhooks, 'ZAI')).toEqual([]);
+  });
+
+  it('refuses a short or oddly named channel key by variable name, without printing the key', () => {
+    const short = 'tiny';
+    let message = '';
+    try {
+      loadConfig({ ...VALID, WEBHOOK_SECRET_BCB: short, WEBHOOK_SECRET_lower: 'x'.repeat(20) });
+    } catch (e) {
+      message = e instanceof Error ? e.message : String(e);
+    }
+    expect(message).toContain('WEBHOOK_SECRET_BCB');
+    expect(message).toContain('WEBHOOK_SECRET_lower');
+    expect(message).not.toContain(short);
+  });
+
+  it('refuses a tolerance outside 30 to 3600 seconds', () => {
+    for (const bad of ['5', '7200', 'abc']) {
+      expect(() => loadConfig({ ...VALID, WEBHOOK_TOLERANCE_SECONDS: bad })).toThrow(
+        /WEBHOOK_TOLERANCE_SECONDS/,
+      );
+    }
+  });
+});
+
+describe('loadConfig: zai connection', () => {
+  const CREDS = { ZAI_CLIENT_ID: 'id', ZAI_CLIENT_SECRET: 'sec', ZAI_SCOPE: 'scope' };
+
+  it('is null when no credentials are set, and treats blanks as unset', () => {
+    expect(loadConfig({ ...VALID }).zai).toBeNull();
+    expect(loadConfig({ ...VALID, ZAI_CLIENT_ID: '  ', ZAI_API_URL: '' }).zai).toBeNull();
+  });
+
+  it('builds the client config, defaulting to the pre-live addresses', () => {
+    expect(loadConfig({ ...VALID, ...CREDS }).zai).toMatchObject({
+      clientId: 'id',
+      authUrl: 'https://au-0000.sandbox.auth.assemblypay.com/tokens',
+      coreApiUrl: 'https://test.api.promisepay.com',
+    });
+  });
+
+  it('refuses partial credentials, without printing a value', () => {
+    expect(() => loadConfig({ ...VALID, ZAI_CLIENT_ID: 'only-id-value' })).toThrow(
+      /ZAI_CLIENT_ID.*must be set together/,
+    );
+    expect(() => loadConfig({ ...VALID, ZAI_CLIENT_ID: 'only-id-value' })).not.toThrow(
+      /only-id-value/,
+    );
   });
 });

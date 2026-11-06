@@ -1,30 +1,43 @@
 import { Module } from '@nestjs/common';
-import { ManualAdaptor } from './adaptors/manual.adaptor';
-import { CHANNEL_ADAPTORS, type ChannelAdaptor } from './channel-adaptor';
+import { CHANNEL_ADAPTORS } from './channel-adaptor';
+import { ChannelCatalogCheck } from './channel-catalog';
+import { CHANNEL_CONNECTORS, ConnectorRegistry, type ChannelConnector } from './channel-connector';
+import { REGISTERED_CHANNELS } from './connectors';
 import { IntakeService } from './intake.service';
 import { RawMessageService } from './raw-message.service';
+import { EnvWebhookSecretProvider, WEBHOOK_SECRETS } from './webhook-secrets';
 
 /**
  * The raw intake layer: original → unified → central transaction table.
  *
- * No controller. The inbound-data pages are not in this sprint (`CLAUDE.md`), and endpoints
- * nobody calls are untested code that looks finished. What this module exports is
- * `IntakeService`, which is how the deposits endpoint and, later, each webhook handler use it.
- *
- * `CHANNEL_ADAPTORS` is a list rather than a switch statement, so adding BCB, CApay or
- * Fireblocks is one new file plus one line here.
+ * The only registration is `REGISTERED_CHANNELS` (`connectors/index.ts`): a channel is one
+ * connector (authentication, event id and adaptor together) and one line in that list. `CHANNEL_ADAPTORS`, which
+ * `IntakeService` takes, is derived from it, so an adaptor cannot be registered without its
+ * authentication.
  */
 @Module({
   providers: [
-    ManualAdaptor,
+    ...REGISTERED_CHANNELS.flatMap((c) => [c.adaptor, c.connector]),
+    { provide: WEBHOOK_SECRETS, useClass: EnvWebhookSecretProvider },
+    {
+      provide: CHANNEL_CONNECTORS,
+      useFactory: (...connectors: ChannelConnector[]): readonly ChannelConnector[] => connectors,
+      inject: REGISTERED_CHANNELS.map((c) => c.connector),
+    },
+    {
+      provide: ConnectorRegistry,
+      useFactory: (connectors: readonly ChannelConnector[]) => new ConnectorRegistry(connectors),
+      inject: [CHANNEL_CONNECTORS],
+    },
     {
       provide: CHANNEL_ADAPTORS,
-      useFactory: (manual: ManualAdaptor): readonly ChannelAdaptor[] => [manual],
-      inject: [ManualAdaptor],
+      useFactory: (registry: ConnectorRegistry) => registry.adaptors(),
+      inject: [ConnectorRegistry],
     },
+    ChannelCatalogCheck,
     RawMessageService,
     IntakeService,
   ],
-  exports: [IntakeService, RawMessageService],
+  exports: [IntakeService, RawMessageService, ConnectorRegistry],
 })
 export class RawModule {}

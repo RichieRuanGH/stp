@@ -262,7 +262,9 @@ describe('StatusService.transition', () => {
     ];
 
     it.each(cases)('$from to $to', async ({ from, to }) => {
-      const txnId = await newDeposit(`st-bad-${from}-${to}`);
+      // Short, because the id is sent to RooRooEx and may be 64 characters at most; with a UUID
+      // added, `PROCESSING-PROCESSING` is over it.
+      const txnId = await newDeposit(`st-bad-${from.slice(0, 4)}-${to.slice(0, 4)}`);
       const error = await withTx(db, (tx) =>
         status.transition(tx, {
           txnId,

@@ -121,6 +121,8 @@ describe('whitelist and customers — review findings', () => {
       total: 1,
       wired: true,
     });
+    // Nobody else uses the account, so the save goes straight to the API, which refuses it.
+    vi.spyOn(whitelistApi, 'checkWhitelistAccount').mockResolvedValue([]);
     vi.spyOn(whitelistApi, 'createWhitelistEntry').mockRejectedValue(
       new ApiError(409, 'DUPLICATE_WHITELIST_ENTRY', 'Another active entry uses this account.'),
     );
@@ -130,7 +132,7 @@ describe('whitelist and customers — review findings', () => {
     const dialog = screen.getByRole('dialog');
     await user.selectOptions(within(dialog).getByLabelText(/Customer/), CUSTOMERS[0].id);
     await user.type(within(dialog).getByLabelText(/Label/), 'CBA operating account');
-    await user.type(within(dialog).getByLabelText(/Currency/), 'AUD');
+    await user.type(within(dialog).getByLabelText('Assets 1'), 'AUD');
     await user.type(within(dialog).getByLabelText(/Institution code/), '062-000');
     await user.type(within(dialog).getByLabelText(/Account number/), '10482231');
     await user.click(within(dialog).getByRole('button', { name: /Save/ }));
@@ -153,7 +155,7 @@ describe('whitelist and customers — review findings', () => {
     );
     await user.selectOptions(screen.getByLabelText(/Customer/), CUSTOMERS[0].id);
     await user.type(screen.getByLabelText(/Label/), 'CBA operating account');
-    await user.type(screen.getByLabelText(/Currency/), 'AUD');
+    await user.type(screen.getByLabelText('Assets 1'), 'AUD');
     await user.click(screen.getByRole('button', { name: /Save/ }));
     expect(await screen.findByText('Institution code is required')).toBeInTheDocument();
     expect(screen.getByText('Account number is required')).toBeInTheDocument();
@@ -170,7 +172,7 @@ describe('whitelist and customers — review findings', () => {
     );
     await user.selectOptions(screen.getByLabelText(/Customer/), CUSTOMERS[0].id);
     await user.type(screen.getByLabelText(/Label/), 'CBA operating account');
-    await user.type(screen.getByLabelText(/Currency/), 'AUD');
+    await user.type(screen.getByLabelText('Assets 1'), 'AUD');
     await user.type(screen.getByLabelText(/Institution code/), '062-000');
     await user.type(screen.getByLabelText(/Account number/), '10482231');
     await user.click(screen.getByRole('button', { name: /Save/ }));
@@ -181,7 +183,7 @@ describe('whitelist and customers — review findings', () => {
       accountNumber: '10482231',
       customerId: CUSTOMERS[0].id,
       label: 'CBA operating account',
-      currency: 'AUD',
+      currencies: ['AUD'],
     });
   });
 
@@ -196,7 +198,7 @@ describe('whitelist and customers — review findings', () => {
     );
     await user.selectOptions(screen.getByLabelText(/客户/), CUSTOMERS[0].id);
     await user.type(screen.getByLabelText(/标签/), 'CBA 运营账户');
-    await user.type(screen.getByLabelText(/币种/), 'AUD');
+    await user.type(screen.getByLabelText('资产 1'), 'AUD');
     await user.type(screen.getByLabelText(/机构号/), '12');
     await user.type(screen.getByLabelText(/^账号/), '123');
     await user.click(screen.getByRole('button', { name: /保存/ }));

@@ -191,6 +191,20 @@ select json_build_object(
 """
 
 
+def dict_values(schema: str, table: str) -> list[str]:
+    """One line per row of a dict_* table, for the table's Note: code | name | description | the rest."""
+    rows = json.loads(
+        psql(f"select coalesce(json_agg(t order by sort_order, code), '[]') from {schema}.{table} t")
+    )
+    out = []
+    for r in rows:
+        extra = [f"{k}={json.dumps(v, ensure_ascii=False)}" for k, v in r.items()
+                 if k not in ("code", "name", "description", "sort_order")]
+        line = " | ".join([r["code"], r["name"], re.sub(r"\s+", " ", r["description"])] + extra)
+        out.append(line.replace("'''", "''"))
+    return out
+
+
 def dbml_type(t: str) -> str:
     t = t.replace("timestamp with time zone", "timestamptz").replace("character varying", "varchar")
     t = t.replace("double precision", "float8")
@@ -286,10 +300,17 @@ def dbml(meta: dict) -> str:
             out += lines
             out.append("  }")
         checks = [k for k in cons[key] if k["type"] == "c"]
-        if checks:
+        values = dict_values(schema, table) if table.startswith("dict_") else []
+        if checks or values:
             out.append("")
             out.append("  Note: '''")
-            out.append("  检查约束：")
+            if values:
+                out.append(f"  字典值（共 {len(values)} 项，格式：代码 | 名称 | 说明 | 其他列）：")
+                out += [f"  - {v}" for v in values]
+            if values and checks:
+                out.append("")
+            if checks:
+                out.append("  检查约束：")
             for k in checks:
                 d = re.sub(r"\s+", " ", k["def"]).replace("'''", "''")
                 out.append(f"  - {k['name']}: {d}")

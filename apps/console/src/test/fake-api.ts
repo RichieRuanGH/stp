@@ -31,7 +31,14 @@ export function installFakeApi(routes: Record<string, FakeRoute> = {}): void {
     // because some other call it happens to make has no stub.
     const fallback: FakeRoute = {
       status: 200,
-      body: url.pathname.endsWith('/counts') ? {} : EMPTY_LIST,
+      body: url.pathname.endsWith('/customers/counts')
+        ? // The real answer always names every status; a page that adds them up needs all four.
+          { ACTIVE: 0, SUSPENDED: 0, CLOSED: 0, DELETED: 0 }
+        : url.pathname.endsWith('/deposits/channels')
+          ? []
+          : url.pathname.endsWith('/counts')
+            ? {}
+            : EMPTY_LIST,
     };
     const route = table[key] ?? fallback;
 

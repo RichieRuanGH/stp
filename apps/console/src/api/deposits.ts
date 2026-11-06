@@ -62,6 +62,18 @@ export async function newRooRooTransactionId(): Promise<string> {
   return answer.id;
 }
 
+/** A channel deposits come from, as the channel filter lists it. */
+export type DepositChannel = {
+  readonly channelCode: string;
+  readonly channelName: string;
+  readonly status: string;
+};
+
+/** Every channel in the database, so a new one shows up in the filters without a console change. */
+export async function listDepositChannels(): Promise<readonly DepositChannel[]> {
+  return api.get<readonly DepositChannel[]>('/api/v1/deposits/channels');
+}
+
 export async function depositCounts(): Promise<StageCounts> {
   return api.get<StageCounts>('/api/v1/deposits/counts');
 }

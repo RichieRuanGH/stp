@@ -10,6 +10,13 @@ export { RawMessageService } from './raw-message.service';
 export type { ChannelAdaptor, ConversionContext, ConversionResult } from './channel-adaptor';
 export { operatorMessageOf } from './rejection-message';
 export { CHANNEL_ADAPTORS } from './channel-adaptor';
+export { ConnectorRegistry, CHANNEL_CONNECTORS } from './channel-connector';
+export type {
+  AuthFailure,
+  AuthResult,
+  ChannelConnector,
+  WebhookRequest,
+} from './channel-connector';
 export type { UnifiedDepositMessage } from './unified-deposit-message';
 export type { MessageTrace } from './raw-message.repository';
 export type {
@@ -19,3 +26,5 @@ export type {
   StoreRawMessageInput,
   StoreResult,
 } from './raw.types';
+export { WEBHOOK_SECRETS } from './webhook-secrets';
+export type { WebhookSecretProvider } from './webhook-secrets';

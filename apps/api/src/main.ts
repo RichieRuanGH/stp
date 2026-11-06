@@ -1,5 +1,6 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/http/api-exception.filter';
@@ -10,6 +11,9 @@ import { PermissionsGuard } from './modules/auth/permissions.guard';
 import { SessionGuard } from './modules/auth/session.guard';
 import { DATABASE, type Database } from './common/db/db';
 import { AuditService } from './common/audit/audit.service';
+
+/** Where provider webhooks arrive; the raw body parser is limited to it. */
+const WEBHOOK_PATH_PREFIX = '/api/v1/webhooks/';
 
 /**
  * Applies everything that must hold for EVERY route, in one place.
@@ -23,6 +27,23 @@ export function configureApp(app: Awaited<ReturnType<typeof NestFactory.create>>
   const reflector = app.get(Reflector);
 
   app.use(cookieParser());
+
+  /**
+   * A webhook's signature covers the exact bytes received, and it must be checked BEFORE the body
+   * is interpreted. Nest's own JSON parser does neither: it parses first, rejects bad JSON with a
+   * 400 before any guard or controller runs, and keeps the raw bytes only for JSON content types.
+   *
+   * So the webhook path gets a raw parser registered ahead of it, whatever the content type.
+   * `req.body` is then a Buffer there, and Nest's JSON parser skips a request that is already
+   * parsed. Every other route is untouched.
+   */
+  (app as NestExpressApplication).useBodyParser('raw', {
+    type: (req) =>
+      ((req as { originalUrl?: string }).originalUrl ?? req.url ?? '').startsWith(
+        WEBHOOK_PATH_PREFIX,
+      ),
+    limit: '1mb',
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({

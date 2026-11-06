@@ -85,8 +85,24 @@ describe('WaitingConfirmPage', () => {
     );
     expect(screen.getByText(/No active whitelist entry has this sender/)).toBeInTheDocument();
     expect(
-      screen.getByText(/Assign a customer, or add the sender to the whitelist/),
+      screen.getByText(/Add the sender to a customer.s whitelist, then retry/),
     ).toBeInTheDocument();
+  });
+
+  it('offers the channels the API returns in the channel filter', async () => {
+    installFakeApi({
+      ...signedInAs(),
+      'GET /api/v1/deposits/channels': {
+        body: [
+          { channelCode: 'MANUAL', channelName: 'Manual entry', status: 'ACTIVE' },
+          { channelCode: 'ZAI', channelName: 'Zai', status: 'ACTIVE' },
+        ],
+      },
+    });
+    mount();
+    const channel = await screen.findByRole('combobox', { name: /Channel/ });
+    await waitFor(() => expect(channel).toHaveTextContent('ZAI'));
+    expect(channel).not.toHaveTextContent('Fireblocks');
   });
 
   it('renders the six prototype columns', async () => {
@@ -230,6 +246,26 @@ const WAITING_ROW = {
   ageMinutes: 42,
 };
 
+/**
+ * What the API answers for the sender of the waiting row. The panel of a deposit nobody matched
+ * reads it as soon as it opens, and an answer without these fields is not one the API gives.
+ */
+const SENDER_ROUTE: Record<string, FakeRoute> = {
+  [`GET /api/v1/deposits/${WAITING_ROW.txnId}/sender`]: {
+    status: 200,
+    body: {
+      kind: 'FIAT',
+      currency: 'AUD',
+      accountName: 'Harbour Lane Capital',
+      institutionCode: '062-000',
+      accountNumber: '10482231',
+      address: null,
+      network: null,
+      memoTag: null,
+    },
+  },
+};
+
 /** An operator holds DEPOSIT_RESOLVE; a viewer does not. */
 const RESOLVER = ['DEPOSIT_VIEW', 'DEPOSIT_RESOLVE'];
 const READER = ['DEPOSIT_VIEW'];
@@ -237,6 +273,7 @@ const READER = ['DEPOSIT_VIEW'];
 const queueOf = (waitingReason: string, permissions: readonly string[] = RESOLVER) =>
   installFakeApi({
     ...signedInAs('lena', permissions),
+    ...SENDER_ROUTE,
     'GET /api/v1/deposits/waiting': {
       status: 200,
       body: { rows: [{ ...WAITING_ROW, waitingReason }], total: 1 },
@@ -246,6 +283,7 @@ const queueOf = (waitingReason: string, permissions: readonly string[] = RESOLVE
 const withQueue = (routes: Record<string, FakeRoute>, permissions: readonly string[] = RESOLVER) =>
   installFakeApi({
     ...signedInAs('lena', permissions),
+    ...SENDER_ROUTE,
     'GET /api/v1/deposits/waiting': { status: 200, body: { rows: [WAITING_ROW], total: 1 } },
     ...routes,
   });
@@ -253,7 +291,8 @@ const withQueue = (routes: Record<string, FakeRoute>, permissions: readonly stri
 /** The queue holds one row waiting for `reason`; call after `withQueue` to change its reason. */
 const queueRow = (reason: string) => {
   const fetchSoFar = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  // A mock, so a test can read the calls it made.
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
     if (url.pathname === '/api/v1/deposits/waiting') {
       return {
@@ -263,7 +302,7 @@ const queueRow = (reason: string) => {
       } as Response;
     }
     return fetchSoFar(input, init);
-  }) as typeof fetch;
+  }) as unknown as typeof fetch;
 };
 
 const openRow = async () => {
@@ -370,6 +409,8 @@ describe('WaitingConfirmPage: the actions', () => {
 
     // The details are read into fields that can be corrected.
     expect(await within(panel).findByLabelText(/Account number/)).toHaveValue('10482231');
+    // The customers load after the panel does; wait for the one to choose.
+    await within(panel).findByRole('option', { name: /Okafor Digital/ });
     await user.selectOptions(within(panel).getByLabelText(/^Customer/), 'c-1');
     await user.click(within(panel).getByRole('button', { name: /^Review$/ }));
 
@@ -519,7 +560,7 @@ describe('WaitingConfirmPage: the actions', () => {
      * credited, and claiming otherwise would say money moved.
      */
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByRole('status')).toHaveTextContent(/waiting to be credited/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/left this queue and is being credited/i);
   });
 
   it('confirms a mark-failed, which also removes the row', async () => {

@@ -314,7 +314,7 @@ const api = sections(read(cfg.files.api));
 const ops = operations();
 
 const stripTitle = (md) => md.replace(/^# .*\n/, '');
-const title = (front.match(/^# (.*)$/m) ?? [, moduleName])[1].replace(/ · .*/, '');
+const title = (front.match(/^# (.*)$/m) ?? ['', moduleName])[1].replace(/ · .*/, '');
 
 const [, general] = pick(api, cfg.api.general);
 const [, others] = pick(api, cfg.api.others);

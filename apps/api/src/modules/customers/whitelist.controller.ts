@@ -50,9 +50,9 @@ import { WhitelistService, type WhitelistCreateOutcome } from './whitelist.servi
 /**
  * The whitelist.
  *
- * `CUSTOMER_VIEW` reads it masked; `CUSTOMER_VIEW_FULL` is what the `full` flag needs, and
- * that is checked here rather than by a decorator because it depends on the request, not on
- * the route. `CUSTOMER_EDIT` is required to change anything.
+ * `CUSTOMER_VIEW` reads it, and account details are always in full (decided 2026-10-15: an
+ * operator choosing a sender account must be able to tell two accounts apart).
+ * `CUSTOMER_EDIT` is required to change anything.
  */
 @ApiTags('Whitelist')
 @Controller('api/v1/whitelist')

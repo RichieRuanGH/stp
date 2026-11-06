@@ -17,6 +17,11 @@ if [[ -f "$REPO_ROOT/.env" ]]; then
       # RooRooEx settings pass through under the API's own names (STP_ROOROO_EX_X -> ROOROO_EX_X).
       # Empty ones are left unset, so the API's defaults apply instead of an invalid "".
       STP_ROOROO_EX_*) if [[ -n "$value" ]]; then export "${key#STP_}=$value"; fi ;;
+      # Webhook signing keys of any channel (STP_WEBHOOK_SECRET, STP_WEBHOOK_SECRET_<CODE>) and Zai
+      # settings (webhook key, API credentials and addresses) pass through under the API's own
+      # names (STP_ZAI_CLIENT_ID -> ZAI_CLIENT_ID). Empty ones are left unset so defaults apply.
+      STP_ZAI_WEBHOOK_SECRET|STP_WEBHOOK_SECRET|STP_WEBHOOK_SECRET_*|STP_WEBHOOK_TOLERANCE_SECONDS|STP_ZAI_CLIENT_ID|STP_ZAI_CLIENT_SECRET|STP_ZAI_SCOPE|STP_ZAI_AUTH_URL|STP_ZAI_API_URL|STP_ZAI_WEBHOOKS_API_URL|STP_ZAI_TIMEOUT_MS)
+        if [[ -n "$value" ]]; then export "${key#STP_}=$value"; fi ;;
     esac
   done < "$REPO_ROOT/.env"
 fi

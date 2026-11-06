@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @stp/console dev",
-    "build": "pnpm --filter @stp/shared build && pnpm --filter @stp/rooroo-ex-client build && pnpm --filter @stp/api build && pnpm --filter @stp/console build",
+    "build": "pnpm --filter @stp/shared build && pnpm --filter @stp/rooroo-ex-client build && pnpm --filter @stp/zai-client build && pnpm --filter @stp/api build && pnpm --filter @stp/console build",
     "lint": "eslint .",
     "format": "prettier --write .",
     "typecheck": "pnpm -r exec tsc --noEmit",
@@ -31,6 +31,7 @@
     "data:retire-waiting": "bash scripts/retire-waiting-demo.sh",
     "policy:set-approval": "bash scripts/set-approval-mode.sh",
     "secret:key": "pnpm --filter @stp/api build >/dev/null && node apps/api/dist/scripts/generate-secret-key.js",
+    "zai:prelive-setup": "bash scripts/zai-prelive-setup.sh",
     "api:openapi": "bash scripts/openapi.sh",
     "api:openapi:check": "bash scripts/openapi.sh --check"
   },

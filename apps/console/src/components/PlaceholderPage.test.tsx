@@ -35,24 +35,23 @@ afterEach(() => {
 
 describe('PlaceholderPage', () => {
   it('renders the purpose and every part from the inventory', () => {
-    mount('/withdrawals');
+    mount('/exchange/orders');
     expect(
-      screen.getByText(/Separate control page for outbound fiat and crypto withdrawals/),
+      screen.getByText(/Fiat to crypto and crypto to fiat conversions executed by the platform/),
     ).toBeInTheDocument();
-    expect(screen.getByText('Withdrawal list and detail')).toBeInTheDocument();
-    expect(screen.getByText('Status pipeline matching the deposit page')).toBeInTheDocument();
-    expect(screen.getByText('Channel payout results')).toBeInTheDocument();
+    expect(screen.getByText('Order list and fills')).toBeInTheDocument();
+    expect(screen.getByText('Settlement status per leg')).toBeInTheDocument();
   });
 
   it('uses the prototype headings', () => {
-    mount('/withdrawals');
+    mount('/exchange/orders');
     expect(screen.getByText('What this page will contain')).toBeInTheDocument();
     expect(screen.getByText('Scope')).toBeInTheDocument();
     expect(screen.getByText('Who can use it')).toBeInTheDocument();
   });
 
   it('shows the Reserved badge and note for a reserved page', () => {
-    mount('/withdrawals');
+    mount('/exchange/orders');
     expect(screen.getByText('Reserved')).toBeInTheDocument();
     expect(
       screen.getByText(/Space kept in the navigation\. Designed in a later phase\./),
@@ -77,18 +76,18 @@ describe('PlaceholderPage', () => {
     render(
       <LangProvider>
         <LangToggle />
-        <PlaceholderPage item={itemFor('/withdrawals')} />
+        <PlaceholderPage item={itemFor('/exchange/orders')} />
       </LangProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'to-zh' }));
-    expect(screen.getByText('出金列表和详情')).toBeInTheDocument();
+    expect(screen.getByText('订单列表和成交')).toBeInTheDocument();
     expect(screen.getByText('页面将包含')).toBeInTheDocument();
     expect(screen.getByText('预留')).toBeInTheDocument();
   });
 
-  it('renders every one of the thirteen placeholders without a missing-copy gap', () => {
+  it('renders every one of the fourteen placeholders without a missing-copy gap', () => {
     const placeholders = NAV_ITEMS.filter((i) => !i.inSprint);
-    expect(placeholders).toHaveLength(13);
+    expect(placeholders).toHaveLength(14);
     for (const item of placeholders) {
       const { unmount } = render(
         <LangProvider>

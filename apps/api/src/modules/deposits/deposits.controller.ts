@@ -35,6 +35,7 @@ import { RequirePermission } from '../auth/permissions.guard';
 import { CreateWhitelistEntryDto } from '../customers/whitelist.dto';
 import { ResolveService } from '../stp/resolve.service';
 import {
+  ChannelResponse,
   CreditConfirmRequestedResponse,
   DepositListResponse,
   EditDepositResponse,
@@ -248,6 +249,21 @@ export class DepositsController {
       limit: query.limit ?? 50,
       offset: query.offset ?? 0,
     });
+  }
+
+  @Get('channels')
+  @RequirePermission('DEPOSIT_VIEW')
+  @ApiOperation({
+    operationId: 'listDepositChannels',
+    summary: 'List the channels deposits come from',
+    description:
+      'Requires `DEPOSIT_VIEW`. Every channel in `stp.channel`, active or not, for the channel ' +
+      'filter. Read from the database, so a new channel appears without a console change.',
+  })
+  @ApiOkResponse({ type: [ChannelResponse] })
+  @ApiErrors(SIGNED_IN_ERRORS)
+  async channels() {
+    return this.deposits.channels();
   }
 
   @Get('counts')

@@ -6,7 +6,7 @@ import {
 } from '@stp/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { depositCounts, listWaitingConfirm } from '../../api/deposits';
+import { depositCounts, listDepositChannels, listWaitingConfirm } from '../../api/deposits';
 import type { Deposit } from '../../api/types';
 import { useAuth } from '../../app/auth-state';
 import { useT } from '../../app/lang-state';
@@ -119,8 +119,6 @@ const REASON_CLASS: Record<WaitingConfirmReason, string> = {
   OTHER: 'r-oth',
 };
 
-const CHANNELS = ['MANUAL', 'BCB Group', 'CApay', 'Fireblocks'] as const;
-
 /** The prototype's age colouring: amber after 30 minutes, red after 2 hours. */
 const ageClass = (min: number) => (min > 120 ? 'agev hot' : min > 30 ? 'agev warm' : 'agev');
 
@@ -157,6 +155,8 @@ export function WaitingConfirmPage() {
   });
   /** The tab numbers: the whole queue by reason, not the page on screen. */
   const countsQuery = useQuery({ queryKey: ['deposit-counts'], queryFn: depositCounts });
+  // From the database, so a new channel is offered the moment it exists.
+  const channelsQuery = useQuery({ queryKey: ['deposit-channels'], queryFn: listDepositChannels });
   const rows = query.data?.rows ?? [];
   // `isSuccess &&`, not `?? false`: an absent answer is a request in flight or one that failed,
   // and neither is the endpoint telling us it is a stub. See components/ListNotice.
@@ -299,9 +299,9 @@ export function WaitingConfirmPage() {
             <label htmlFor="wcch">{t(COPY.channel)}</label>
             <select id="wcch" value={channel} onChange={(e) => setChannel(e.target.value)}>
               <option value="">{t(COPY.all)}</option>
-              {CHANNELS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {(channelsQuery.data ?? []).map((c) => (
+                <option key={c.channelCode} value={c.channelCode}>
+                  {c.channelCode}
                 </option>
               ))}
             </select>

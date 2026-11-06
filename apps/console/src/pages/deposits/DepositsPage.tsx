@@ -8,7 +8,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { depositCounts, listDeposits } from '../../api/deposits';
+import { depositCounts, listDepositChannels, listDeposits } from '../../api/deposits';
 import type { Deposit, DepositKind } from '../../api/types';
 import { useT } from '../../app/lang-state';
 import { DataTable, type Column } from '../../components/DataTable';
@@ -66,9 +66,6 @@ const COPY = {
     age: { en: 'Age', zh: '时长' },
   },
 } as const;
-
-/** MANUAL is the only channel this sprint; the rest are the designed future set. */
-const CHANNELS = ['MANUAL', 'BCB Group', 'CApay', 'Fireblocks'] as const;
 
 const ZERO_COUNTS: StageCounts = {
   all: 0,
@@ -137,6 +134,8 @@ export function DepositsPage() {
    * existed the header showed ZERO_COUNTS, which read 0 while rows were listed underneath.
    */
   const countsQuery = useQuery({ queryKey: ['deposit-counts'], queryFn: depositCounts });
+  // From the database, so a new channel is offered the moment it exists.
+  const channelsQuery = useQuery({ queryKey: ['deposit-channels'], queryFn: listDepositChannels });
   const counts: StageCounts = countsQuery.data
     ? {
         all:
@@ -294,9 +293,9 @@ export function DepositsPage() {
               onChange={(e) => setParam({ channel: e.target.value })}
             >
               <option value="">{t(COPY.all)}</option>
-              {CHANNELS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {(channelsQuery.data ?? []).map((c) => (
+                <option key={c.channelCode} value={c.channelCode}>
+                  {c.channelCode}
                 </option>
               ))}
             </select>

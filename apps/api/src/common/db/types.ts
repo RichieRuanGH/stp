@@ -3,12 +3,11 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from 'kysely';
+import type { ColumnType } from "kysely";
 
-export type Generated<T> =
-  T extends ColumnType<infer S, infer I, infer U>
-    ? ColumnType<S, I | undefined, U>
-    : ColumnType<T, T | undefined, T>;
+export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
+  ? ColumnType<S, I | undefined, U>
+  : ColumnType<T, T | undefined, T>;
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
@@ -633,6 +632,13 @@ export interface StpDictWcReason {
   sort_order: number;
 }
 
+export interface StpDictWithdrawalStatus {
+  code: string;
+  description: string;
+  name: string;
+  sort_order: number;
+}
+
 export interface StpLedgerBalance {
   as_of: Timestamp;
   available: Numeric;
@@ -712,69 +718,139 @@ export interface StpStatusHistory {
   wc_reason: string | null;
 }
 
+export interface StpWithdrawalEntryLock {
+  acquired_at: Timestamp;
+  customer_id: string;
+  expires_at: Timestamp;
+  hard_expires_at: Timestamp;
+  held_by: string;
+  renewed_at: Timestamp;
+  session_token: string;
+}
+
+export interface StpWithdrawalRoorooCall {
+  attempt_no: number;
+  call_id: Generated<Int8>;
+  called_at: Generated<Timestamp>;
+  duration_ms: number;
+  endpoint: string;
+  error_message: string | null;
+  http_status: number | null;
+  request_body: Json;
+  response_body: Json | null;
+  result: string;
+  withdrawal_id: string;
+}
+
+export interface StpWithdrawalStatusHistory {
+  changed_at: Generated<Timestamp>;
+  changed_by: string;
+  from_status: string | null;
+  history_id: Generated<Int8>;
+  reason: string | null;
+  to_status: string;
+  withdrawal_id: string;
+}
+
+export interface StpWithdrawalTransaction {
+  amount: Numeric;
+  approval_request_id: string | null;
+  approved_by: string | null;
+  attempt_count: Generated<number>;
+  available_after: Numeric | null;
+  balance_after: Numeric | null;
+  checked_at: Timestamp;
+  created_at: Generated<Timestamp>;
+  currency: string;
+  customer_id: string;
+  entered_by: string;
+  external_transaction_id: string;
+  failure_reason: string | null;
+  idempotency_key: string;
+  ledger_cpty_account: string;
+  ledger_cpty_org: string;
+  ledger_provider: string;
+  note: string | null;
+  request_body: Json;
+  reserved_amount: Numeric;
+  resolution_note: string | null;
+  resolved_at: Timestamp | null;
+  resolved_by: string | null;
+  rooroo_available: Numeric;
+  rooroo_transaction_id: string | null;
+  status: string;
+  updated_at: Generated<Timestamp>;
+  withdrawal_id: string;
+}
+
 export interface DB {
-  'audit.chain_anchor': AuditChainAnchor;
-  'audit.chain_head': AuditChainHead;
-  'audit.dict_event_category': AuditDictEventCategory;
-  'audit.dict_event_type': AuditDictEventType;
-  'audit.dict_outcome': AuditDictOutcome;
-  'audit.event_log': AuditEventLog;
-  'customer.change_log': CustomerChangeLog;
-  'customer.customer': CustomerCustomer;
-  'customer.dict_customer_status': CustomerDictCustomerStatus;
-  'customer.dict_entry_status': CustomerDictEntryStatus;
-  'customer.dict_entry_type': CustomerDictEntryType;
-  'customer.dict_operation_type': CustomerDictOperationType;
-  'customer.whitelist_entry': CustomerWhitelistEntry;
-  'iam.approval_policy': IamApprovalPolicy;
-  'iam.approval_request': IamApprovalRequest;
-  'iam.dict_approval_mode': IamDictApprovalMode;
-  'iam.dict_auth_method': IamDictAuthMethod;
-  'iam.dict_permission_group': IamDictPermissionGroup;
-  'iam.dict_request_status': IamDictRequestStatus;
-  'iam.dict_request_type': IamDictRequestType;
-  'iam.dict_secret_kind': IamDictSecretKind;
-  'iam.dict_session_end_reason': IamDictSessionEndReason;
-  'iam.dict_user_status': IamDictUserStatus;
-  'iam.dict_user_type': IamDictUserType;
-  'iam.ip_allowlist': IamIpAllowlist;
-  'iam.local_credential': IamLocalCredential;
-  'iam.permission': IamPermission;
-  'iam.role': IamRole;
-  'iam.role_permission': IamRolePermission;
-  'iam.secret_registry': IamSecretRegistry;
-  'iam.security_policy': IamSecurityPolicy;
-  'iam.session': IamSession;
-  'iam.sso_identity': IamSsoIdentity;
-  'iam.sso_provider': IamSsoProvider;
-  'iam.user_account': IamUserAccount;
-  'iam.user_role': IamUserRole;
-  'raw.adaptor_error': RawAdaptorError;
-  'raw.dict_adaptor_result': RawDictAdaptorResult;
-  'raw.dict_error_resolution': RawDictErrorResolution;
-  'raw.raw_message': RawRawMessage;
-  'stp.channel': StpChannel;
-  'stp.channel_rail': StpChannelRail;
-  'stp.channel_source': StpChannelSource;
-  'stp.customer_match_attempt': StpCustomerMatchAttempt;
-  'stp.customer_match_candidate': StpCustomerMatchCandidate;
-  'stp.deposit_match': StpDepositMatch;
-  'stp.deposit_transaction': StpDepositTransaction;
-  'stp.dict_call_result': StpDictCallResult;
-  'stp.dict_call_type': StpDictCallType;
-  'stp.dict_channel_status': StpDictChannelStatus;
-  'stp.dict_customer_match_method': StpDictCustomerMatchMethod;
-  'stp.dict_customer_match_result': StpDictCustomerMatchResult;
-  'stp.dict_match_method': StpDictMatchMethod;
-  'stp.dict_match_status': StpDictMatchStatus;
-  'stp.dict_rail': StpDictRail;
-  'stp.dict_rooroo_source': StpDictRoorooSource;
-  'stp.dict_txn_status': StpDictTxnStatus;
-  'stp.dict_wc_reason': StpDictWcReason;
-  'stp.ledger_balance': StpLedgerBalance;
-  'stp.rooroo_call_log': StpRoorooCallLog;
-  'stp.rooroo_connection': StpRoorooConnection;
-  'stp.rooroo_record': StpRoorooRecord;
-  'stp.rooroo_session': StpRoorooSession;
-  'stp.status_history': StpStatusHistory;
+  "audit.chain_anchor": AuditChainAnchor;
+  "audit.chain_head": AuditChainHead;
+  "audit.dict_event_category": AuditDictEventCategory;
+  "audit.dict_event_type": AuditDictEventType;
+  "audit.dict_outcome": AuditDictOutcome;
+  "audit.event_log": AuditEventLog;
+  "customer.change_log": CustomerChangeLog;
+  "customer.customer": CustomerCustomer;
+  "customer.dict_customer_status": CustomerDictCustomerStatus;
+  "customer.dict_entry_status": CustomerDictEntryStatus;
+  "customer.dict_entry_type": CustomerDictEntryType;
+  "customer.dict_operation_type": CustomerDictOperationType;
+  "customer.whitelist_entry": CustomerWhitelistEntry;
+  "iam.approval_policy": IamApprovalPolicy;
+  "iam.approval_request": IamApprovalRequest;
+  "iam.dict_approval_mode": IamDictApprovalMode;
+  "iam.dict_auth_method": IamDictAuthMethod;
+  "iam.dict_permission_group": IamDictPermissionGroup;
+  "iam.dict_request_status": IamDictRequestStatus;
+  "iam.dict_request_type": IamDictRequestType;
+  "iam.dict_secret_kind": IamDictSecretKind;
+  "iam.dict_session_end_reason": IamDictSessionEndReason;
+  "iam.dict_user_status": IamDictUserStatus;
+  "iam.dict_user_type": IamDictUserType;
+  "iam.ip_allowlist": IamIpAllowlist;
+  "iam.local_credential": IamLocalCredential;
+  "iam.permission": IamPermission;
+  "iam.role": IamRole;
+  "iam.role_permission": IamRolePermission;
+  "iam.secret_registry": IamSecretRegistry;
+  "iam.security_policy": IamSecurityPolicy;
+  "iam.session": IamSession;
+  "iam.sso_identity": IamSsoIdentity;
+  "iam.sso_provider": IamSsoProvider;
+  "iam.user_account": IamUserAccount;
+  "iam.user_role": IamUserRole;
+  "raw.adaptor_error": RawAdaptorError;
+  "raw.dict_adaptor_result": RawDictAdaptorResult;
+  "raw.dict_error_resolution": RawDictErrorResolution;
+  "raw.raw_message": RawRawMessage;
+  "stp.channel": StpChannel;
+  "stp.channel_rail": StpChannelRail;
+  "stp.channel_source": StpChannelSource;
+  "stp.customer_match_attempt": StpCustomerMatchAttempt;
+  "stp.customer_match_candidate": StpCustomerMatchCandidate;
+  "stp.deposit_match": StpDepositMatch;
+  "stp.deposit_transaction": StpDepositTransaction;
+  "stp.dict_call_result": StpDictCallResult;
+  "stp.dict_call_type": StpDictCallType;
+  "stp.dict_channel_status": StpDictChannelStatus;
+  "stp.dict_customer_match_method": StpDictCustomerMatchMethod;
+  "stp.dict_customer_match_result": StpDictCustomerMatchResult;
+  "stp.dict_match_method": StpDictMatchMethod;
+  "stp.dict_match_status": StpDictMatchStatus;
+  "stp.dict_rail": StpDictRail;
+  "stp.dict_rooroo_source": StpDictRoorooSource;
+  "stp.dict_txn_status": StpDictTxnStatus;
+  "stp.dict_wc_reason": StpDictWcReason;
+  "stp.dict_withdrawal_status": StpDictWithdrawalStatus;
+  "stp.ledger_balance": StpLedgerBalance;
+  "stp.rooroo_call_log": StpRoorooCallLog;
+  "stp.rooroo_connection": StpRoorooConnection;
+  "stp.rooroo_record": StpRoorooRecord;
+  "stp.rooroo_session": StpRoorooSession;
+  "stp.status_history": StpStatusHistory;
+  "stp.withdrawal_entry_lock": StpWithdrawalEntryLock;
+  "stp.withdrawal_rooroo_call": StpWithdrawalRoorooCall;
+  "stp.withdrawal_status_history": StpWithdrawalStatusHistory;
+  "stp.withdrawal_transaction": StpWithdrawalTransaction;
 }

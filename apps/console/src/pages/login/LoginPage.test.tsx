@@ -25,16 +25,16 @@ describe('LoginPage', () => {
     expect(screen.queryByText(/Deposit Middleware/i)).not.toBeInTheDocument();
   });
 
-  it('asks for a username and a password', () => {
+  it('asks for an email or username and a password', () => {
     mount();
-    expect(screen.getByLabelText(/Username/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email \/ username/)).toBeInTheDocument();
     expect(screen.getByLabelText(/Password/)).toHaveAttribute('type', 'password');
   });
 
-  it('states plainly that it does not authenticate yet', () => {
-    // Nobody should mistake this for a working login wall, least of all during a demo.
+  it('carries no notice that it does not verify credentials, because it does', () => {
+    // It was a prototype's honest warning; the sign-in is real now (local accounts, sessions).
     mount();
-    expect(screen.getByRole('note')).toHaveTextContent(/does not verify/);
+    expect(screen.queryByRole('note')).toBeNull();
   });
 
   it('requires both fields before submitting', async () => {
@@ -47,7 +47,7 @@ describe('LoginPage', () => {
   it('rejects a username of only whitespace', async () => {
     const user = userEvent.setup();
     mount();
-    await user.type(screen.getByLabelText(/Username/), '   ');
+    await user.type(screen.getByLabelText(/Email \/ username/), '   ');
     await user.type(screen.getByLabelText(/Password/), 'whatever');
     await user.click(screen.getByRole('button', { name: /Sign in/ }));
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThanOrEqual(1);
@@ -57,7 +57,7 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     mount();
     await user.click(screen.getByRole('button', { name: '中文' }));
-    expect(screen.getByLabelText(/用户名/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/邮箱 \/ 用户名/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /登录/ })).toBeInTheDocument();
     // The old "this screen does not verify credentials" notice is gone: it stopped being true.
     expect(screen.queryByRole('note')).toBeNull();

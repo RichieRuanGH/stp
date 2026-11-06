@@ -1,0 +1,57 @@
+import { ZaiTokenProvider, type FetchLike } from './auth';
+import type { ZaiConfig } from './config';
+import { ZaiHttp } from './http';
+import { BankAccountsApi } from './resources/bank-accounts';
+import { ItemsApi } from './resources/items';
+import { TransactionsApi } from './resources/transactions';
+import { UsersApi } from './resources/users';
+import { VirtualAccountsApi } from './resources/virtual-accounts';
+import { WalletAccountsApi } from './resources/wallet-accounts';
+import { WebhooksApi } from './resources/webhooks';
+
+/**
+ * The Zai API, grouped the way Zai's own reference is. Every method returns Zai's answer as
+ * documented and throws `ZaiApiError` (non-2xx), `ZaiNetworkError` (no answer) or `ZaiAuthError`
+ * (credentials refused). Nothing here knows about an application's database or framework.
+ */
+export interface ZaiClient {
+  readonly users: UsersApi;
+  readonly walletAccounts: WalletAccountsApi;
+  readonly virtualAccounts: VirtualAccountsApi;
+  readonly transactions: TransactionsApi;
+  readonly bankAccounts: BankAccountsApi;
+  readonly items: ItemsApi;
+  readonly webhooks: WebhooksApi;
+  /**
+   * Proves the credentials and scope work by fetching a token. Resolves to nothing; rejects with
+   * `ZaiAuthError`. The token is never returned.
+   */
+  checkCredentials(): Promise<void>;
+}
+
+export interface CreateZaiClientOptions {
+  /** Defaults to the global `fetch`. Inject another for tests or a proxy. */
+  readonly fetch?: FetchLike;
+}
+
+export function createZaiClient(
+  config: ZaiConfig,
+  options: CreateZaiClientOptions = {},
+): ZaiClient {
+  const fetchImpl: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
+  const tokens = new ZaiTokenProvider(config, fetchImpl);
+  const http = new ZaiHttp(config, fetchImpl, tokens);
+  return {
+    users: new UsersApi(http),
+    walletAccounts: new WalletAccountsApi(http),
+    virtualAccounts: new VirtualAccountsApi(http),
+    transactions: new TransactionsApi(http),
+    bankAccounts: new BankAccountsApi(http),
+    items: new ItemsApi(http),
+    webhooks: new WebhooksApi(http),
+    async checkCredentials() {
+      tokens.invalidate();
+      await tokens.getToken();
+    },
+  };
+}

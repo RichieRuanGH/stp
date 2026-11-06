@@ -47,12 +47,13 @@ DONE / FAILED   → 终态，数据库触发器 stp.guard_final 拒绝任何改�
 | 已建成                                                     | 未建成（刻意不做）                                                                                |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | MANUAL 渠道（运营在控制台手工录入入金）                    | BCB / CApay / Fireblocks webhook 适配器                                                           |
-| 状态机 + 状态流转审计                                      | RooRooEx 重试 / 人工确认 / 出金业务流程（客户端与入账已就位）                                     |
+| 状态机 + 状态流转审计                                      | RooRooEx 入账的重试 / 人工确认                                                                    |
 | 匹配引擎（白名单匹配客户）+ 定时任务                       | （审批队列与审批设置页已于 2026-10-15 建成；业务类审批默认仍为 LOG_ONLY，需在访问策略页手动切换） |
 | 本地账密登录、会话、权限守卫                               | SSO、TOTP                                                                                         |
-| 用户 / 角色 / 访问策略页、审批队列、修改密码（2026-10-15） | 出金、换汇仍未做                                                                                  |
+| 用户 / 角色 / 访问策略页、审批队列、修改密码（2026-10-15） | 出金的外部付款（钱怎么真正打到客户银行或链上）                                                    |
 | 客户 / 白名单 API 与页面                                   | 入站数据页、报表、风控                                                                            |
-| 审计写入（哈希链）                                         | 出金、换汇、冲正退款                                                                              |
+| 审计写入（哈希链）                                         | 换汇、冲正退款                                                                                    |
+| 出金手工录入与下分（2026-11-05，见 §5.11）                 |                                                                                                   |
 
 因此：**一笔匹配成功的入金会停在 `PROCESSING`**，这是预期行为，不是 bug——入账环节是下一个切片。
 同理，`WAITING_CONFIRM` 现在只剩 5 个原因（2026-10-15 删去 `ROOROO_CONFIRM_FAILED` 与 `CONFIRM_MISMATCH`）。
@@ -340,6 +341,24 @@ dbmate，`db/migrations/`，**已应用的迁移文件永不修改**，任何变
     同一账户可被多个客户使用，但必须由操作人确认并填原因：新增列 `shared_account_reason`，触发器 `trg_whitelist_shared_account` 保证共用账户的启用条目带原因，
     审计事件 `WHITELIST_ACCOUNT_SHARED` 记录其他客户与原因。共用账户的入金匹配到多个客户时进入待确认（MULTIPLE_CUSTOMERS）；
     同一客户的多个资产条目优先选与入金同币种的。白名单账户信息不再打码。
+19. `20261022000019_zai_channel.sql` —— 新增渠道 `ZAI`（rail `FIAT`）和来源 `ZAI_WEBHOOK`（状态 `ACTIVE`）。Zai 不公布来源 IP，推送靠签名识别，不靠地址。
+20. `20261105000020_withdrawal.sql` —— 出金手工录入与下分（设计：`docs/superpowers/specs/2026-11-05-withdrawal-manual-entry-design.md`）。
+    入金的 RooRooEx 调用日志和记录表在库里直接指向入金单，出金用不了，所以出金有自己的一套表（都在 `stp` schema）：
+    - `dict_withdrawal_status` —— 状态字典：`PENDING`（已录入未发送）、`PROCESSING`（已占用、正在发送）、`DONE`、
+      `FAILED`（RooRooEx 明确拒绝或没发出，**没扣款**）、`NEEDS_REVIEW`（结果不明，**不自动重发**，继续占用资金，等人工结案）。
+    - `withdrawal_transaction` —— 出金单：客户、固定下来的 RooRooEx 账户、币种、金额、外部交易号（不分大小写唯一）、幂等键（唯一）、
+      录入时服务端检查用的三个数（`rooroo_available`、`reserved_amount`、`checked_at`，作为证据，非空）、RooRooEx 确认后的交易号和余额、
+      录入原文 `request_body`（冻结）、录入人/审批人/结案人。触发器：录入人必须持有 `WITHDRAWAL_ENTRY`；需要审批时必须同事务内批准过同一请求；
+      `DONE`/`FAILED` 终态不可改；`NEEDS_REVIEW` 只能被持有 `WITHDRAWAL_RESOLVE` 的人变成 `DONE`/`FAILED`；录入时的金额、账户、检查数字不可改。
+    - `withdrawal_status_history` —— 每次状态变化一行，只追加。
+    - `withdrawal_rooroo_call` —— 每次向 RooRooEx 发出扣款的调用记录（请求不含密码和 OTP），只追加。确认信息直接放在出金单上，
+      不另建「RooRooEx 记录」表，因为出金没有配对步骤。
+    - `withdrawal_entry_lock` —— 录入锁，每个客户最多一行：保证同一客户同一时刻只有一个人在录入，避免两个人各看到同一个可提金额、各提一笔而合起来超额。
+      租约 2 分钟（页面每 30 秒续约），绝对上限 10 分钟；到期的行直接被下一次申请覆盖，不需要清理任务。
+
+    同时：`stp.ledger_balance` 的约束改为「来源为 `DEPOSIT` 当且仅当带入金记录」，使 `WITHDRAWAL` 来源的余额可以不带记录；
+    新增请求类型 `WITHDRAWAL_ENTRY`（默认 `LOG_ONLY`）、权限 `WITHDRAWAL_ENTRY` / `WITHDRAWAL_APPROVE` / `WITHDRAWAL_RESOLVE`（授予 ADMIN 和 OPERATOR）、
+    八个审计事件类型（`WITHDRAWAL_ENTERED` 等）。
 
 ### 4.7 必须知道的数据库级不变式
 
@@ -499,7 +518,39 @@ Cookie：`httpOnly` + `sameSite=strict` + 生产环境 `secure`。**token 绝不
 `deposit-writer.repository.ts` 的 `writeDeposit()`（写 deposit + 全部 sender keys + 第一条
 `NULL → NEW` 历史）、`manual.adaptor.ts`（MANUAL 渠道实现）。
 
-本模块**没有 controller**（入站数据页不在本期），对外只导出 `IntakeService` 与 `RawMessageService`。
+本模块**没有 controller**（入站数据页不在本期），对外导出 `IntakeService`、`RawMessageService` 与 `ConnectorRegistry`。
+
+**渠道连接器（`ChannelConnector`）**：一个渠道的全部内容放在一个对象里，注册表只按渠道代码查这一个对象。
+
+| 成员                            | 作用                                                                                                                |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `channelCode` / `sourceAddress` | 对应 `stp.channel` / `stp.channel_source` 的行                                                                      |
+| `authenticate(req)`             | 校验请求确实来自该渠道，返回 `ok` 或失败原因 `NOT_CONFIGURED` / `BAD_SIGNATURE` / `STALE` / `MALFORMED`；永不抛异常 |
+| `eventId(payload, rawBody)`     | 去重键（与 `sourceAddress` 一起）；渠道没有事件 ID 时由报文推导；永不抛异常                                         |
+| `adaptor`                       | `ChannelAdaptor`（契约不变）                                                                                        |
+
+- 注册点只有一个：`connectors/index.ts` 的 `REGISTERED_CHANNELS`（每个渠道一行：Adaptor 类 + 连接器类）。`RawModule` 据此注册全部提供者并派生 `CHANNEL_CONNECTORS`；`IntakeService` 使用的 `CHANNEL_ADAPTORS` 再由注册表派生，所以没有验签的 Adaptor 注册不了。
+- 新增渠道：新建连接器目录，在 `REGISTERED_CHANNELS` 加一行，迁移里加渠道、rail、来源三处数据。完整步骤、自检清单和当前不支持的情形见 [`docs/integrations/adding-a-channel.md`](integrations/adding-a-channel.md)。`connectors/registered-channels.spec.ts` 会自动对每个已登记渠道做契约检查（命名、source 唯一、Adaptor 不抛异常、无凭据请求不被接受等）。连接器必须声明 `rails`（它会产生的 FIAT / CRYPTO），注册表拒绝没有 rail 的连接器。
+- 启动自检：`ChannelCatalogCheck` 在 API 启动时把代码里的连接器与数据库的 `stp.channel` / `channel_rail` / `channel_source` 对照，缺迁移、缺来源、缺 rail、或数据库里 ACTIVE 的渠道没有连接器，都会在日志里报 `channel set-up: …` 错误。只报告，不阻止启动。
+- 公共小工具在 `adaptors/support/`：`fields.ts`（安全读取、成对字段、必填检查）、`money.ts`（`minorUnitsToDecimal`，最小单位换算为小数字符串）。
+- 契约第 4 条的唯一例外：渠道以最小单位报金额（Zai：`100` = $1.00）时，写成小数字符串是格式转换，不是改值。
+- 签名密钥通过 `WebhookSecretProvider` 取得；当前实现 `EnvWebhookSecretProvider` 按渠道代码读环境变量，**新增渠道不需要改这个类，也不需要改配置模块**：`WEBHOOK_SECRET_<渠道代码>` 是该渠道自己的密钥，没有设置的渠道使用共用的 `WEBHOOK_SECRET`，所以多个渠道可以用同一个密钥验证。一个值里可以写多个密钥（逗号分隔，当前的在前），轮换时旧密钥继续被接受；每个至少 16 个可打印 ASCII 字符。Zai 的 `ZAI_WEBHOOK_SECRET` 仍然有效，且优先于共用密钥。取值规则在 `webhookSecretsFor`（`app-config.ts`）一处。以后可换成加密入库的实现，连接器不用改。
+
+**Webhook 端点 `POST /api/v1/webhooks/:channel`**（`modules/webhooks/`，所有 webhook 渠道共用）
+
+- 路由标记 `@Webhook()`：不要求会话，也不要求 `X-Requested-With`（`SessionGuard` 只对它豁免 CSRF 头检查）。凭据是签名。
+- `configureApp`（`main.ts`）为 `/api/v1/webhooks/` 路径注册 `raw` 请求体解析器（不论内容类型），签名和保存的都是请求体的原始字节；Nest 自带的 JSON 解析器会先解析、先于所有守卫拒绝非法 JSON，所以不能用于 webhook。其他路由不受影响。
+- 处理顺序：按渠道代码取连接器（无则 404）→ `authenticate`（未配置密钥 503；签名错误、过期、请求头格式错误 401，不保存任何内容）→ 渠道和来源是否 `ACTIVE`（否则 403 `CHANNEL_DISABLED`）→ 请求体解析 JSON（不是 JSON 则 400 `BODY_NOT_JSON`，不保存；签名先于 JSON 检查）→ `IntakeService.receive`（同一事务，操作者为 SYSTEM）。
+- 响应：`CONVERTED`、`DUPLICATE`、`IGNORED`、`PARSE_FAILED` 都返回 200（无法解析的报文重发也不会变好，已记入 `raw.adaptor_error`）；入金交易号或交易哈希已存在返回 200 `ALREADY_PROCESSED`，不保存；其他错误 500，渠道会重试，事件 ID 保证重试安全。
+
+**Zai 连接器（`connectors/zai/`，Adaptor 版本 `zai-1`）**
+
+- 验签：请求头 `Webhooks-signature: t=<unix 秒>,v=<签名>`，可有多个 `v`；签名内容 `t + "." + 原始请求体`，HMAC-SHA256，base64url 不带填充，恒定时间比较；时间戳与接收时刻相差超过容差（默认 300 秒）为过期。
+- 事件 ID：`<transactions.id>:<transactions.state>`；没有这两项时为 `sha256:<原始请求体的 SHA-256>`（例如创建 webhook 时的测试报文）。
+- 转换：只有 `transactions` 对象且 `type = deposit`、`state = successful` 才转换；其他状态、类型、对象一律 `IGNORED` 并保存原文。金额为最小单位整数，换算成小数字符串（仅登记 AUD，两位小数；未登记币种、零、负数、小数、超出安全整数范围的数字为 `PARSE_FAILED`）。
+- 付款方：`payin_details.debtor_name`、`debtor_bsb` + `debtor_account`（成对出现才使用，否则两者都为空）、`remittance_information`。只有 PayID 方式的 NPP 入金带这些信息；虚拟账户 BSB+账号的 NPP、Direct Credit、BPAY 没有，入金进入待确认（`NO_CUSTOMER_MATCH`）。
+- 环境变量：`STP_ZAI_WEBHOOK_SECRET`（至少 32 个可打印 ASCII 字符；未设置且没有共用的 `STP_WEBHOOK_SECRET` 时，Zai 的推送返回 503）、`STP_WEBHOOK_TOLERANCE_SECONDS`（30–3600，默认 300）。`dev-api.sh` 把它们以去掉 `STP_` 前缀的名字传给 API。
+- 联调脚本 `pnpm zai:prelive-setup -- --webhook-url https://<host>/api/v1/webhooks/zai`：默认只打印将要发送的请求（凭据打码），加 `--apply` 才发送；步骤为取令牌、设置签名密钥、创建或更新 `transactions` webhook。用到 `STP_ZAI_CLIENT_ID`、`STP_ZAI_CLIENT_SECRET`、`STP_ZAI_SCOPE`，地址默认指向 pre-live，可用 `STP_ZAI_AUTH_URL`、`STP_ZAI_WEBHOOKS_API_URL` 覆盖。
 
 ### 5.8 `modules/stp/` —— 处理核心
 
@@ -560,6 +611,29 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 - 遮蔽读：`institutionCode` 明文（它是机构号，不敏感），`accountNumber` 遮蔽为后 4 位；创建响应返回未遮蔽的完整值。
 - `PATCH` 而非 `PUT`：整表提交会让变更历史塞满「名字变了」的假记录（实际只改了备注）。
 
+### 5.11 `modules/withdrawals/` —— 出金手工录入与下分
+
+运营手工录入一笔出金，系统调用 RooRooEx 的 `withdrawAmount` 从客户账户扣款（下分）。**不涉及出金的外部付款**。结构仿照入金的上分，但不共用文件和表。
+
+流程：
+
+1. **选客户**（`POST /withdrawals/entry-sessions`，`EntrySessionService`）：校验客户（ACTIVE 且有完整 RooRooEx 账户）→ 申请该客户的录入锁
+   （被别人持有 409 `CUSTOMER_LOCKED`；`takeOver: true` 则原子接管并审计）→ 实时从 RooRooEx 读余额。读不到就 503 `BALANCE_UNAVAILABLE` 并释放锁——**拿不到余额就不能录入**。
+2. **算可提金额**（`WithdrawalBalanceService`）：`可提 = RooRooEx 可用余额 − 未完成出金占用`，不低于 0。占用（`reserved.repository.ts`）= 该客户同币种的
+   `PENDING` / `PROCESSING` / `NEEDS_REVIEW` 出金单 + 待批准的 `WITHDRAWAL_ENTRY` 请求。**先读占用、再读余额**，两次读取之间有单据完成时误差落在偏小一侧。金额一律用字符串和 BigInt 比较，不转 JS 数字。
+3. **保存**（`POST /withdrawals/manual`，`WithdrawalService.enter`）：头 `Idempotency-Key`（必填）和 `X-Entry-Session`。服务端用自己的数字再检查一次，超出可提金额 422 `INSUFFICIENT_AVAILABLE_BALANCE`
+   （页面传来的余额不被采信）；外部交易号同时与出金单和入金单比对（不分大小写）。**幂等检查在锁检查之前**：成功后锁已删除，重复请求必须得到第一次的结果。
+   需要审批时只提交请求（202），请求也在同一事务内释放锁；批准时（`WithdrawalApprovalHandler`）以录入人名义写入出金单。写入出金单与删除锁在同一事务内，
+   下一个拿到锁的人一定看得到这笔占用。
+4. **发送**（`WithdrawalSenderService`，照搬 `CreditingService`）：占用（`PENDING→PROCESSING`，提交）→ 在事务外调用 `client.withdraw`（`beforeSend` 先把外部交易号写进审计）→ 单独提交调用日志
+   → 再结算。`WithdrawalProcessor.kick` 在保存提交后立即发送，`WithdrawalJob` 每 5 分钟补发超过 1 分钟还是 `PENDING` 的单据，并把超过 15 分钟没有结果的 `PROCESSING` 转 `NEEDS_REVIEW`。
+   结算规则在 `withdrawal-settlement.ts`：只有 RooRooEx 明确拒绝或没发出才是 `FAILED`；已确认但币种与请求不符、已接受但无交易号、无应答，都是 `NEEDS_REVIEW`，**绝不重发**。
+   确认后用响应里的余额写 `stp.ledger_balance`（`source = 'WITHDRAWAL'`）。
+5. **人工结案**（`POST /withdrawals/:id/resolve`，`WITHDRAWAL_RESOLVE`）：运营到 Integral 核实后选「确认已扣款」（→`DONE`）或「确认未扣款」（→`FAILED`），说明至少 5 个字符。不调用 RooRooEx，不走审批，写审计；两人同时结案只有一个成功（409 `ALREADY_RESOLVED`）。结案后占用释放。
+6. **录入锁**（`EntryLockService`）：页面每 30 秒 `renew`；离开页面、切换客户、保存成功时释放。`DELETE /withdrawals/entry-locks/:customerId` 强制解锁（审计，不影响占用）。
+
+`ApiError` 新增可选 `details`，错误响应里原样返回（锁的持有人姓名、三个余额数字等），供页面据此提示。
+
 ---
 
 ## 6. HTTP API 清单
@@ -588,6 +662,16 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 | GET   | `/api/v1/whitelist/counts`        | `CUSTOMER_VIEW`                                          | 按条目类型计数                                                                          |
 | POST  | `/api/v1/whitelist`               | `CUSTOMER_EDIT`                                          | 新增条目（`label`、`currency` 必填，NOT NULL）                                          |
 | PATCH | `/api/v1/whitelist/:entryId`      | `CUSTOMER_EDIT`                                          | 改条目；`entry_type` 被数据库冻结；机构号与账号文本不可改（要改就停用旧条目、新增一条） |
+
+| POST | `/api/v1/withdrawals/entry-sessions` | `WITHDRAWAL_ENTRY` | 选客户：加锁 + 实时余额；`takeOver` 接管他人的锁 |
+| POST | `/api/v1/withdrawals/entry-sessions/:token/renew` | `WITHDRAWAL_ENTRY` | 续约，不调用 RooRooEx |
+| POST | `/api/v1/withdrawals/entry-sessions/:token/refresh` | `WITHDRAWAL_ENTRY` | 续约并重新读余额；读不到 503 但保留锁 |
+| DELETE | `/api/v1/withdrawals/entry-sessions/:token` | `WITHDRAWAL_ENTRY` | 释放锁（幂等） |
+| GET | `/api/v1/withdrawals/entry-locks` | `WITHDRAWAL_ENTRY` | 被别人持有的锁，`exceptSession` 排除自己的 |
+| DELETE | `/api/v1/withdrawals/entry-locks/:customerId` | `WITHDRAWAL_ENTRY` | 强制解锁（审计） |
+| POST | `/api/v1/withdrawals/manual` | `WITHDRAWAL_ENTRY` | 录入出金；头 `Idempotency-Key`、`X-Entry-Session`；需审批时 202 |
+| GET | `/api/v1/withdrawals`、`/api/v1/withdrawals/:id` | 登录即可 | 列表（状态/客户/搜索）与详情（历史、调用摘要，不含请求响应体） |
+| POST | `/api/v1/withdrawals/:id/resolve` | `WITHDRAWAL_RESOLVE`| 对 `NEEDS_REVIEW` 结案：`DEBITED` / `NOT_DEBITED` |
 
 **尚不存在**（设计里有、代码里没有）：入金详情 `GET /deposits/:id`、
 管理员手动触发 `POST /stp/match-runs`、原始报文与适配器错误的任何端点、用户/角色/策略管理、
@@ -642,19 +726,21 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 
 ### 7.3 页面
 
-本期 6 个导航项有真实页面（外加登录页与系统选择页）；另外 17 项渲染 `PlaceholderPage`，
+导航里入金、出金页面归在「Transactions / 交易」一组下（入金手工录入、入金交易、待确认、出金手工录入、出金交易）。其余未建的导航项渲染 `PlaceholderPage`，
 显示原型对该页未来职责的描述。
 
-| 页面                                                             | 内容                                                                                                                                                                                                                            |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `login/LoginPage`                                                | 账密登录                                                                                                                                                                                                                        |
-| `choose/ChoosePage`                                              | 新旧系统选择页（在 AppShell 之外，没有导航鉴）                                                                                                                                                                                  |
-| `manual/ManualEntryPage`                                         | 手工录入。`manual-schema.ts`（zod）+ `to-manual-input.ts`（表单 → 请求体：空值转 `null`、法币只发机构号+账号、加密只发网络/哈希/地址，值按输入原样发送由数据库归一化）。⚠️ 原型没有这个页面，字段是推导出来的，**仍待业务确认** |
-| `deposits/DepositsPage` + `DepositDetail`                        | 入金交易列表、阶段流水线头、抽屉详情                                                                                                                                                                                            |
-| `waiting/WaitingConfirmPage` + `ResolvePanel` + `MarkFailedForm` | 待确认队列与两个处理动作                                                                                                                                                                                                        |
-| `customers/CustomersPage` + `CustomerForm`                       | 客户列表与新增/编辑                                                                                                                                                                                                             |
-| `rooroo/RooRooConnectionPage`                                    | RooRooEx 连接设置（管理员，`CHANNEL_MANAGE`）：地址、登录组织、用户名、密码和验证器密钥（加密保存，只在输入或修改时可见）、启用开关                                                                                             |
-| `whitelist/WhitelistPage` + `WhitelistForm`                      | 白名单列表与表单（法币：机构号+账号；加密：网络+地址+memo；编辑时账号文本冻结）                                                                                                                                                 |
+| 页面                                                                                                    | 内容                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `login/LoginPage`                                                                                       | 账密登录                                                                                                                                                                                                                        |
+| `choose/ChoosePage`                                                                                     | 新旧系统选择页（在 AppShell 之外，没有导航鉴）                                                                                                                                                                                  |
+| `manual/ManualEntryPage`                                                                                | 手工录入。`manual-schema.ts`（zod）+ `to-manual-input.ts`（表单 → 请求体：空值转 `null`、法币只发机构号+账号、加密只发网络/哈希/地址，值按输入原样发送由数据库归一化）。⚠️ 原型没有这个页面，字段是推导出来的，**仍待业务确认** |
+| `deposits/DepositsPage` + `DepositDetail`                                                               | 入金交易列表、阶段流水线头、抽屉详情                                                                                                                                                                                            |
+| `waiting/WaitingConfirmPage` + `ResolvePanel` + `MarkFailedForm`                                        | 待确认队列与两个处理动作                                                                                                                                                                                                        |
+| `customers/CustomersPage` + `CustomerForm`                                                              | 客户列表与新增/编辑                                                                                                                                                                                                             |
+| `rooroo/RooRooConnectionPage`                                                                           | RooRooEx 连接设置（管理员，`CHANNEL_MANAGE`）：地址、登录组织、用户名、密码和验证器密钥（加密保存，只在输入或修改时可见）、启用开关                                                                                             |
+| `whitelist/WhitelistPage` + `WhitelistForm`                                                             | 白名单列表与表单（法币：机构号+账号；加密：网络+地址+memo；编辑时账号文本冻结）                                                                                                                                                 |
+| `withdrawals/WithdrawalEntryPage`（+ `CustomerPicker`、`use-entry-session.ts`、`withdrawal-schema.ts`） | 出金手工录入：选客户即加锁并读实时余额（可用 / 占用 / 可提），金额超出可提金额时保存按钮不可用，保存前有确认框；被别人录入的客户灰显，可确认后「解除锁定并录入」                                                                |
+| `withdrawals/WithdrawalsPage` + `WithdrawalDetail` + `ResolveWithdrawalForm`                            | 出金交易列表、抽屉详情（历史、RooRooEx 调用）；`NEEDS_REVIEW` 的单据可由持有 `WITHDRAWAL_RESOLVE` 的人结案                                                                                                                      |
 
 **样式**：`styles/prototype.css` 是设计原型 `console-prototype.html` 样式表的逐字拷贝，
 **永不编辑**；组件使用原型的 class 名；额外样式一律进 `extras.css`。字体用系统字体

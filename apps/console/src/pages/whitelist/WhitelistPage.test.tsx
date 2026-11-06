@@ -178,10 +178,10 @@ describe('WhitelistForm', () => {
 
   it('explains how to change each frozen field', () => {
     wrap(<WhitelistForm customers={CUSTOMERS} mode="edit" entry={existing} onSubmit={() => {}} />);
-    // Every frozen field carries the explanation — entry type, institution code and account
-    // number. A single note at the top of the form would leave the reader guessing which field
-    // it covers.
-    expect(screen.getAllByText(/disable this entry and add a new one/i)).toHaveLength(3);
+    // Every frozen field carries the explanation — entry type, customer, asset, institution code
+    // and account number. A single note at the top of the form would leave the reader guessing
+    // which field it covers.
+    expect(screen.getAllByText(/disable this entry and add a new one/i)).toHaveLength(5);
   });
 
   /**
@@ -231,9 +231,9 @@ describe('WhitelistForm: the fields the API requires', () => {
     expect(screen.getByLabelText(/Label/)).toBeInTheDocument();
   });
 
-  it('asks for a currency', async () => {
+  it('asks for at least one asset, one entry being made for each', async () => {
     wrap(<WhitelistForm customers={CUSTOMERS} mode="create" onSubmit={() => {}} />);
-    expect(screen.getByLabelText(/Currency/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Assets 1')).toBeInTheDocument();
   });
 
   it('refuses to submit a crypto entry with no label', async () => {
@@ -243,7 +243,7 @@ describe('WhitelistForm: the fields the API requires', () => {
 
     await user.click(screen.getByRole('radio', { name: /Crypto address/ }));
     await user.selectOptions(screen.getByLabelText(/Customer/), CUSTOMERS[0].id);
-    await user.type(screen.getByLabelText(/Currency/), 'USDT_ERC20');
+    await user.type(screen.getByLabelText('Assets 1'), 'USDT_ERC20');
     await user.type(screen.getByLabelText(/^Address/), '0xabc');
     await user.type(screen.getByLabelText(/Network/), 'ethereum');
     await user.click(screen.getByRole('button', { name: /Save/ }));
@@ -252,7 +252,7 @@ describe('WhitelistForm: the fields the API requires', () => {
     expect(await screen.findByText(/Label is required/)).toBeInTheDocument();
   });
 
-  it('refuses to submit with no currency', async () => {
+  it('refuses to submit with no asset', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     wrap(<WhitelistForm customers={CUSTOMERS} mode="create" onSubmit={onSubmit} />);
@@ -265,7 +265,7 @@ describe('WhitelistForm: the fields the API requires', () => {
     await user.click(screen.getByRole('button', { name: /Save/ }));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Currency is required/)).toBeInTheDocument();
+    expect(await screen.findByText(/Give at least one asset/)).toBeInTheDocument();
   });
 
   /**
@@ -291,7 +291,7 @@ describe('WhitelistForm: the fields the API requires', () => {
     await user.click(screen.getByRole('radio', { name: /Crypto address/ }));
     await user.selectOptions(screen.getByLabelText(/Customer/), CUSTOMERS[1].id);
     await user.type(screen.getByLabelText(/Label/), 'Treasury wallet');
-    await user.type(screen.getByLabelText(/Currency/), 'USDT_ERC20');
+    await user.type(screen.getByLabelText('Assets 1'), 'USDT_ERC20');
     await user.type(screen.getByLabelText(/^Address/), '0xabc');
     await user.type(screen.getByLabelText(/Network/), 'ethereum');
     await user.click(screen.getByRole('button', { name: /Save/ }));
@@ -301,7 +301,7 @@ describe('WhitelistForm: the fields the API requires', () => {
         customerId: CUSTOMERS[1].id,
         entryType: 'CRYPTO',
         label: 'Treasury wallet',
-        currency: 'USDT_ERC20',
+        currencies: ['USDT_ERC20'],
       }),
     );
   });

@@ -75,9 +75,9 @@ function reasonOf(reason: string | undefined): string {
  * The whitelist: the accounts and addresses that say which customer a deposit came from.
  *
  * It is the only thing customer matching reads (decisions.md §4), so an entry here decides
- * where money goes. Two consequences shape this service: the match key is built by the
- * database and never by this code, and reading the account details in full is a permission
- * that leaves a record.
+ * where money goes. One consequence shapes this service: the match key is built by the
+ * database and never by this code. (Reading the details used to be a permission that left a
+ * record; since 2026-10-15 they are shown in full to every reader.)
  */
 @Injectable()
 export class WhitelistService {
@@ -87,13 +87,6 @@ export class WhitelistService {
     private readonly approvals: ApprovalsService,
   ) {}
 
-  /**
-   * Lists entries, masked unless `full`.
-   *
-   * The unmasked read writes a `SENSITIVE_VIEWED` event — one per request, not one per row.
-   * The question it answers later is "who looked at this customer's accounts", and a row-by-row
-   * log would answer it less clearly and cost more.
-   */
   /**
    * Lists entries, in full. No masking and no audit event for reading (decided 2026-10-15): an
    * operator choosing a sender account must be able to tell two accounts apart.
