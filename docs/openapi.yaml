@@ -4365,6 +4365,356 @@ paths:
       summary: Close a withdrawal whose outcome was not known
       tags:
         - Withdrawals
+  /api/v1/history-events:
+    get:
+      description: >-
+        Requires `CUSTOMER_VIEW`. Newest first, read from the local table, never from Integral.
+        `cptyOrg` and `cptyLe` match as "contains", ignoring case; `currency` exactly; `fromDate`
+        and `toDate` are inclusive days in `tz` (`UTC` or `Australia/Sydney`, default `UTC`). Times
+        in the answer are UTC instants.
+      operationId: listHistoryEvents
+      parameters:
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            maximum: 100
+            type: number
+        - name: offset
+          required: false
+          in: query
+          schema:
+            minimum: 0
+            type: number
+        - name: cptyOrg
+          required: false
+          in: query
+          description: Contains, case-insensitive; equal when `exact` is true.
+          schema:
+            maxLength: 200
+            type: string
+        - name: cptyLe
+          required: false
+          in: query
+          description: Contains, case-insensitive; equal when `exact` is true.
+          schema:
+            maxLength: 200
+            type: string
+        - name: externalTransactionId
+          required: false
+          in: query
+          description: Contains, case-insensitive.
+          schema:
+            maxLength: 200
+            type: string
+        - name: provider
+          required: false
+          in: query
+          description: 'Exactly equal: the provider of the account.'
+          schema:
+            maxLength: 200
+            type: string
+        - name: exact
+          required: false
+          in: query
+          description: '`true`: `cptyOrg` and `cptyLe` must be equal, not just contained. Default false.'
+          schema:
+            type: boolean
+        - name: currency
+          required: false
+          in: query
+          description: One or more currency codes, comma-separated (`USD,ETH`); none for every currency.
+          schema:
+            maxLength: 500
+            type: string
+        - name: fromDate
+          required: false
+          in: query
+          description: '`yyyy-MM-dd`, inclusive, a day in `tz`.'
+          schema:
+            type: string
+        - name: toDate
+          required: false
+          in: query
+          description: '`yyyy-MM-dd`, inclusive, a day in `tz`.'
+          schema:
+            type: string
+        - name: tz
+          required: false
+          in: query
+          description: The zone the days are counted in and times are written in. Default `UTC`.
+          schema:
+            type: string
+            enum:
+              - UTC
+              - Australia/Sydney
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryEventListResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: List the stored history events
+      tags:
+        - History events
+  /api/v1/history-events/currencies:
+    get:
+      description: Requires `CUSTOMER_VIEW`. Distinct and sorted; for the page's currency filter.
+      operationId: listHistoryEventCurrencies
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryCurrenciesResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: The currencies present in the stored events
+      tags:
+        - History events
+  /api/v1/history-events/export:
+    get:
+      description: >-
+        Requires `CUSTOMER_VIEW`. The same filters as the list, no paging; times are written in `tz`
+        with their offset and the header names the zone. Text that a spreadsheet would read as a
+        formula is prefixed with an apostrophe. At most 50 000 rows (`422 EXPORT_TOO_LARGE`).
+      operationId: exportHistoryEvents
+      parameters:
+        - name: cptyOrg
+          required: false
+          in: query
+          description: Contains, case-insensitive; equal when `exact` is true.
+          schema:
+            maxLength: 200
+            type: string
+        - name: cptyLe
+          required: false
+          in: query
+          description: Contains, case-insensitive; equal when `exact` is true.
+          schema:
+            maxLength: 200
+            type: string
+        - name: externalTransactionId
+          required: false
+          in: query
+          description: Contains, case-insensitive.
+          schema:
+            maxLength: 200
+            type: string
+        - name: provider
+          required: false
+          in: query
+          description: 'Exactly equal: the provider of the account.'
+          schema:
+            maxLength: 200
+            type: string
+        - name: exact
+          required: false
+          in: query
+          description: '`true`: `cptyOrg` and `cptyLe` must be equal, not just contained. Default false.'
+          schema:
+            type: boolean
+        - name: currency
+          required: false
+          in: query
+          description: One or more currency codes, comma-separated (`USD,ETH`); none for every currency.
+          schema:
+            maxLength: 500
+            type: string
+        - name: fromDate
+          required: false
+          in: query
+          description: '`yyyy-MM-dd`, inclusive, a day in `tz`.'
+          schema:
+            type: string
+        - name: toDate
+          required: false
+          in: query
+          description: '`yyyy-MM-dd`, inclusive, a day in `tz`.'
+          schema:
+            type: string
+        - name: tz
+          required: false
+          in: query
+          description: The zone the days are counted in and times are written in. Default `UTC`.
+          schema:
+            type: string
+            enum:
+              - UTC
+              - Australia/Sydney
+      responses:
+        '200':
+          description: The CSV file.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`EXPORT_TOO_LARGE`: more than 50 000 events match.'
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Export the stored history events as CSV
+      tags:
+        - History events
+  /api/v1/history-events/refresh:
+    post:
+      description: >-
+        Requires `CUSTOMER_VIEW`. Asks Integral (`accountEvents`, read-only) for every customer
+        account's events from today (UTC) on, one call per account, and stores the new ones; an
+        account never read before is read from the very beginning. With `{ "full": true }` every
+        account is read from the very beginning (a "full update", which can take a while). For the
+        accounts that got new events it then refreshes their balances once. An account whose call
+        fails is listed under `failures` and the others are still synced; only when every call fails
+        is the answer `502 HISTORY_REFRESH_FAILED`. Always runs, whatever the last sync was.
+      operationId: refreshHistoryEvents
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshHistoryEventsBody'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryRefreshResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: >-
+            `HISTORY_REFRESH_FAILED`: no usable RooRooEx connection, or every call to Integral
+            failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Read events from Integral now
+      tags:
+        - History events
+  /api/v1/history-events/refresh-if-stale:
+    post:
+      description: >-
+        Requires `CUSTOMER_VIEW`. What the page calls when it opens: does what `refresh` does when
+        the last successful sync is more than 60 minutes old (or none has run), and otherwise
+        nothing. After a failed sync it waits 5 minutes before trying again. Never an error for a
+        failed read: `refreshed` is true and the failures are in `summary`.
+      operationId: refreshHistoryEventsIfStale
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryRefreshIfStaleResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Read today's events from Integral only if the last sync is old
+      tags:
+        - History events
 info:
   title: STP Middleware API
   description: |-
@@ -6672,5 +7022,174 @@ components:
       required:
         - outcome
         - note
+    HistoryEventResponse:
+      type: object
+      properties:
+        transactionId:
+          type: string
+          description: 'Integral''s own id for the event: its key.'
+        eventType:
+          type: string
+          enum:
+            - Deposit
+            - Withdraw
+        externalTransactionId:
+          type: string
+          nullable: true
+          description: What ties it to a transaction of ours.
+        ticket:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        user:
+          type: string
+          nullable: true
+          description: The Integral user who made it.
+        createdDate:
+          type: string
+          description: UTC instant. The console shows it in UTC or Australian time.
+        amount:
+          type: string
+          description: 'Integral''s sign: negative for a withdrawal.'
+        balance:
+          type: string
+          description: 'From the broker''s side: a customer deposit makes it more negative.'
+        currency:
+          type: string
+        cptyOrg:
+          type: string
+        cptyLe:
+          type: string
+        sourceStp:
+          type: boolean
+          description: True when `externalTransactionId` is the id of a deposit or withdrawal of this system.
+        refreshedAt:
+          type: string
+          description: UTC instant this event was last read from Integral.
+      required:
+        - transactionId
+        - eventType
+        - externalTransactionId
+        - ticket
+        - notes
+        - user
+        - createdDate
+        - amount
+        - balance
+        - currency
+        - cptyOrg
+        - cptyLe
+        - sourceStp
+        - refreshedAt
+    HistoryEventListResponse:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryEventResponse'
+        total:
+          type: number
+          description: How many events match the filters, over all pages.
+        lastRefreshedAt:
+          type: string
+          nullable: true
+          description: When the last successful sync finished (UTC); null if none has.
+      required:
+        - events
+        - total
+        - lastRefreshedAt
+    HistoryCurrenciesResponse:
+      type: object
+      properties:
+        currencies:
+          description: The currencies present in the stored events, sorted.
+          type: array
+          items:
+            type: string
+      required:
+        - currencies
+    RefreshHistoryEventsBody:
+      type: object
+      properties:
+        full:
+          type: boolean
+          description: 'True: read every account''s whole history again, not just today''s events.'
+    HistorySyncFailureResponse:
+      type: object
+      properties:
+        cptyOrg:
+          type: string
+        cptyAccount:
+          type: string
+        reason:
+          type: string
+      required:
+        - cptyOrg
+        - cptyAccount
+        - reason
+    HistorySyncSummaryResponse:
+      type: object
+      properties:
+        ledgers:
+          type: number
+          description: Accounts asked about, one call each.
+        events:
+          type: number
+          description: Events Integral reported, new or already stored.
+        inserted:
+          type: number
+          description: Events stored for the first time.
+        backfilled:
+          type: number
+          description: Accounts whose whole history was read for the first time in this run.
+        failures:
+          description: Accounts whose call failed, and why; the others were synced regardless.
+          type: array
+          items:
+            $ref: '#/components/schemas/HistorySyncFailureResponse'
+        balanceRefresh:
+          type: object
+          properties:
+            ledgers:
+              type: number
+            failures:
+              type: number
+          required:
+            - ledgers
+            - failures
+      required:
+        - ledgers
+        - events
+        - inserted
+        - backfilled
+        - failures
+        - balanceRefresh
+    HistoryRefreshResponse:
+      type: object
+      properties:
+        refreshed:
+          type: boolean
+        summary:
+          $ref: '#/components/schemas/HistorySyncSummaryResponse'
+      required:
+        - refreshed
+        - summary
+    HistoryRefreshIfStaleResponse:
+      type: object
+      properties:
+        refreshed:
+          type: boolean
+          description: False when the last successful sync was recent enough and nothing was asked of Integral.
+        lastRefreshedAt:
+          type: string
+          nullable: true
+        summary:
+          $ref: '#/components/schemas/HistorySyncSummaryResponse'
+      required:
+        - refreshed
+        - lastRefreshedAt
 security:
   - sessionCookie: []

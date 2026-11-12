@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
+import { EventLookupModule } from '../history-events/event-lookup.module';
 import { IamModule } from '../iam/iam.module';
 import { RooRooExModule } from '../rooroo-ex/rooroo-ex.module';
+import { StpModule } from '../stp/stp.module';
 import { EntryLockService } from './entry-lock.service';
 import { EntrySessionService } from './entry-session.service';
 import { EntrySessionsController } from './entry-sessions.controller';
@@ -19,7 +21,7 @@ import { WithdrawalsController } from './withdrawals.controller';
  * of its tables or files: see `docs/superpowers/specs/2026-11-05-withdrawal-manual-entry-design.md`.
  */
 @Module({
-  imports: [RooRooExModule, IamModule],
+  imports: [RooRooExModule, IamModule, EventLookupModule, StpModule],
   controllers: [EntrySessionsController, WithdrawalsController],
   providers: [
     EntryLockService,

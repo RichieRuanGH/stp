@@ -227,8 +227,16 @@ stp/
 | `rooroo_record`   | 我们见到的每条 RooRoo 入账记录（来自确认响应或人工查询），仅追加                                                                                                                                           |
 | `deposit_match`   | 入金与 RooRoo 记录的配对尝试，仅追加。`MATCHED` 行在插入时由 `stp.check_match()` 校验金额/币种/用户一致                                                                                                    |
 
+**历史事件**（迁移 21–24；详见 `integrations/rooroo-ex.md` 的「History events」）
+
+| 表                           | 说明                                                                                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `history_event`              | Integral 上我方客户账户的入金/出金事件的本地副本，主键是 Integral 的 `transactionId`。带读取时的账户三项、`source_stp`（外部交易 ID 是否对上本系统的入金/出金）、`refreshed_at`。`balance` 是经纪商视角，不写进余额表 |
+| `history_event_backfill`     | 哪些账户已把**全部历史**读进来（每账户一行，失败记 `error`）。第一次读账户时不带日期读全部，之后只读新事件                                                                                  |
+| `history_event_sync_state`   | 最近一次同步做了什么，**永远一行**。页面「60 分钟才更新」和「上次刷新」读它                                                                                                                |
+
 **字典**：`dict_txn_status`（5）、`dict_wc_reason`（7）、`dict_call_type`（3）、`dict_call_result`（3）、
-`dict_rooroo_source`（2）、`dict_match_status`（2）、`dict_match_method`（2）、
+`dict_rooroo_source`（4：`CONFIRM_RESPONSE`、`MANUAL_QUERY`、`TRANSFER_RESPONSE`、`EVENT_QUERY`）、`dict_match_status`（2）、`dict_match_method`（2）、
 `dict_customer_match_result`（4）、`dict_customer_match_method`（2）。
 
 ### 4.5 `customer`、`iam`、`audit`
@@ -359,6 +367,11 @@ dbmate，`db/migrations/`，**已应用的迁移文件永不修改**，任何变
     同时：`stp.ledger_balance` 的约束改为「来源为 `DEPOSIT` 当且仅当带入金记录」，使 `WITHDRAWAL` 来源的余额可以不带记录；
     新增请求类型 `WITHDRAWAL_ENTRY`（默认 `LOG_ONLY`）、权限 `WITHDRAWAL_ENTRY` / `WITHDRAWAL_APPROVE` / `WITHDRAWAL_RESOLVE`（授予 ADMIN 和 OPERATOR）、
     八个审计事件类型（`WITHDRAWAL_ENTERED` 等）。
+
+21. `20261112000021_history_event.sql` —— 历史事件两张表：`stp.history_event`（Integral 事件副本）和 `stp.history_event_sync_state`（单行：最近一次同步）。
+22. `20261112000022_deposit_provider_txn_index.sql` —— `stp.deposit_transaction (provider_txn_id)` 上的普通索引。`source_stp` 要按交易号查入金，而已有的唯一索引以 `channel_code` 开头，不带渠道的查询会扫全表。
+23. `20261112000023_event_query_source.sql` —— `dict_rooroo_source` 新增 `EVENT_QUERY`，并重建 `stp.check_match()` 认可「`EVENT_QUERY` 记录必须指向 `QUERY_DEPOSIT` 调用」。入金答复丢失后，在 Integral 的事件里找到并核对一致，可以以 `AUTO` 方式结案。
+24. `20261112000024_history_event_backfill.sql` —— `stp.history_event_backfill`：每个账户是否已读过全部历史（全有或全无，失败留 `error`）。
 
 ### 4.7 必须知道的数据库级不变式
 
@@ -634,6 +647,17 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 
 `ApiError` 新增可选 `details`，错误响应里原样返回（锁的持有人姓名、三个余额数字等），供页面据此提示。
 
+### 5.12 `modules/account-events/` 与 `modules/history-events/` —— Integral 的入金/出金事件
+
+**`account-events/`（可被任何功能复用）**：`AccountEventsService.fetch(query)` 是代码里**唯一**向 Integral 要事件（`GET accountEvents`）的入口，`AccountEventsModule` 只依赖 RooRooEx 客户端，不碰数据库。调用本身（翻页、解析、会话）在 `packages/rooroo-ex-client/src/account-events.ts`：每页 1000 条、最多 100 页；`amount` / `balance` 是 JSON 数字，**在原文里加引号后再解析**，所以不经过浮点数，指数形式等非普通小数整个调用判失败。`utcDate(d, minusDays)` 也在这里：事件相关的日期都是 UTC。
+
+**`history-events/`**：
+
+- `HistoryEventSyncService`：见 `CONSOLE_CONTROLS_API_DB.md` §9.5。逐个账户读（不带币种；没读过全部历史的账户读全部，否则从某天起），失败的账户只记录并继续；有新事件的账户刷新一次余额；每次同步记在 `history_event_sync_state`。`refreshIfStale`：最近一次成功超过 60 分钟，或有账户从没尝试过全量读取，且上次失败后已过 5 分钟。同一时间一次运行，要得更多的请求排在后面。
+- `HistoryEventJob`：每天 03:00 从 3 天前读起。
+- `HistoryEventsController`（权限都是 `CUSTOMER_VIEW`）：列表、币种、导出 CSV、`refresh`（可带 `{full: true}`）、`refresh-if-stale`。筛选：`cptyOrg` / `cptyLe` / `externalTransactionId` 包含（不分大小写，`%`、`_` 当普通字符），`provider` 精确，`exact=true` 让组织和法人实体精确，`currency` 逗号分隔多个，`fromDate` / `toDate` 按 `tz`（`UTC` 或 `Australia/Sydney`）的整天。CSV：UTF-8 带 BOM、带偏移的 ISO 时间、自由文本以 `= + - @` 开头加 `'`，最多 50 000 行。
+- `TransferEventLookup`（在单独的 `EventLookupModule` 里，因为 `HistoryEventsModule` 要导入 `StpModule` 刷余额，而 `StpModule` 又要用它，放一起会循环导入）：入金/出金答复丢失或一次发送没结束时，先在 Integral 的事件里按外部交易 ID 找，核对类型、币种、金额。一致就结案为 `DONE`；其他情况交给人，**从不重发**。见 §9.7。入金侧的清理 `sweepStuck` 被拆成「选出来 → 事务之外查 Integral → 逐单结算」，因为不能在数据库事务里调用 Integral。
+
 ---
 
 ## 6. HTTP API 清单
@@ -672,6 +696,11 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 | POST | `/api/v1/withdrawals/manual` | `WITHDRAWAL_ENTRY` | 录入出金；头 `Idempotency-Key`、`X-Entry-Session`；需审批时 202 |
 | GET | `/api/v1/withdrawals`、`/api/v1/withdrawals/:id` | 登录即可 | 列表（状态/客户/搜索）与详情（历史、调用摘要，不含请求响应体） |
 | POST | `/api/v1/withdrawals/:id/resolve` | `WITHDRAWAL_RESOLVE`| 对 `NEEDS_REVIEW` 结案：`DEBITED` / `NOT_DEBITED` |
+| GET | `/api/v1/history-events` | `CUSTOMER_VIEW` | 历史事件列表（读本地表）。参数 `cptyOrg, cptyLe, externalTransactionId, provider, exact, currency(逗号分隔), fromDate, toDate, tz, limit(≤100), offset`；返回 `{ events, total, lastRefreshedAt }` |
+| GET | `/api/v1/history-events/currencies` | `CUSTOMER_VIEW` | 表里出现过的币种（去重、排序） |
+| GET | `/api/v1/history-events/export` | `CUSTOMER_VIEW` | 同样的筛选导出 CSV，最多 50 000 行（422 `EXPORT_TOO_LARGE`） |
+| POST | `/api/v1/history-events/refresh` | `CUSTOMER_VIEW` | 立即从 Integral 读事件（只读）。体 `{ "full": true }` = 每个账户从头读全部历史。所有账户都失败才 502 `HISTORY_REFRESH_FAILED` |
+| POST | `/api/v1/history-events/refresh-if-stale` | `CUSTOMER_VIEW` | 页面打开时调用：最近一次成功同步超过 60 分钟，或有账户从没读过全部历史，才同步，否则什么也不做 |
 
 **尚不存在**（设计里有、代码里没有）：入金详情 `GET /deposits/:id`、
 管理员手动触发 `POST /stp/match-runs`、原始报文与适配器错误的任何端点、用户/角色/策略管理、
@@ -740,6 +769,7 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 | `rooroo/RooRooConnectionPage`                                                                           | RooRooEx 连接设置（管理员，`CHANNEL_MANAGE`）：地址、登录组织、用户名、密码和验证器密钥（加密保存，只在输入或修改时可见）、启用开关                                                                                             |
 | `whitelist/WhitelistPage` + `WhitelistForm`                                                             | 白名单列表与表单（法币：机构号+账号；加密：网络+地址+memo；编辑时账号文本冻结）                                                                                                                                                 |
 | `withdrawals/WithdrawalEntryPage`（+ `CustomerPicker`、`use-entry-session.ts`、`withdrawal-schema.ts`） | 出金手工录入：选客户即加锁并读实时余额（可用 / 占用 / 可提），金额超出可提金额时保存按钮不可用，保存前有确认框；被别人录入的客户灰显，可确认后「解除锁定并录入」                                                                |
+| `history-events/HistoryEventsPage` | 历史事件（客户 → 历史事件，时钟图标）：两行搜索区（客户组织、法人实体、External transaction ID、币种多选；起止日期；应用 / 清除全部），搜索条件**点「应用」或回车才生效**并同步到地址栏；右上角「更新 ▾」拆分按钮（更新 / 全量更新）、导出 CSV、带边框的 TZ 开关（UTC / AU）；8 列表格，点行开右侧抽屉看全部 14 项；所有提示是右侧滑入、约 3 秒淡出的卡片。从客户页余额的币种链接跳转时按账户精确筛选。通用组件：`MultiSelect`、`SplitButton`、`SideNotice` / `SideNoticeStack`；`lib/format-time.ts`。详见 `CONSOLE_CONTROLS_API_DB.md` §8G |
 | `withdrawals/WithdrawalsPage` + `WithdrawalDetail` + `ResolveWithdrawalForm`                            | 出金交易列表、抽屉详情（历史、RooRooEx 调用）；`NEEDS_REVIEW` 的单据可由持有 `WITHDRAWAL_RESOLVE` 的人结案                                                                                                                      |
 
 **样式**：`styles/prototype.css` 是设计原型 `console-prototype.html` 样式表的逐字拷贝，
@@ -900,6 +930,9 @@ pnpm dev            # 控制台 → http://localhost:5173
 - 手工录入的入金**保存后立即**匹配并上分（`DepositProcessor`，在接口返回之后后台执行），5 分钟定时任务只作兜底。
   两者受同一个开关 `STP_MATCH_ENGINE_ENABLED` 控制；测试环境关闭。
 - `20261012000005` 不可逆（`down` 会直接报错）。应用到真实数据之前先备份；回滚靠恢复备份，不靠 `down`。
+- 开发库里有三个演示客户（`111/11`、`WCDEMOWWII8/CREDITEDWWII8`、`WCDEMOWXGLE/CREDITEDWXGLE`）在 Integral 上不存在，历史事件同步时会报 `INVALID_ORGANIZATION`。这**不影响**其他账户（失败的只记录、继续下一个），结果卡片里会列出它们；想去掉提示就关闭这几个客户。它们的全量读取会在每次同步时重试一次。
+- 「全量更新」会把每个账户的全部历史重新读一遍，量取决于历史长度；日常用普通更新。单个账户超过 100 页（10 万条）会判失败。
+- 事件里的 `balance` 是经纪商视角（客户入金更负），与 `ledger_balance`（客户视角）相反，两者不要混用；有新事件时系统改为从 Integral 的余额接口刷新那个账户的余额。
 - `pnpm db:reset-test` 现在是**删掉各 schema 后重新迁移**（而不是逐个回滚），所以不可逆迁移也能重置测试库；
   脚本仍只允许对 `stp_db_test` 执行。
 

@@ -17,9 +17,9 @@ describe('navigation inventory', () => {
     ]);
   });
 
-  it('has 26 items: 12 built pages and 14 placeholders', () => {
-    expect(NAV_ITEMS).toHaveLength(26);
-    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(12);
+  it('has 27 items: 13 built pages and 14 placeholders', () => {
+    expect(NAV_ITEMS).toHaveLength(27);
+    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(13);
     expect(NAV_ITEMS.filter((i) => !i.inSprint)).toHaveLength(14);
   });
 
@@ -38,6 +38,7 @@ describe('navigation inventory', () => {
       'approvals',
       'customers',
       'deposits',
+      'history-events',
       'manual',
       'policy',
       'roles',
@@ -106,6 +107,12 @@ describe('navigation inventory', () => {
   it('restricts the administration group to admins', () => {
     const adm = NAV.find((g) => g.id === 'adm');
     expect(adm?.items.every((i) => i.roles.length === 1 && i.roles[0] === 'admin')).toBe(true);
+  });
+
+  it('places History Events after Whitelist in Customers', () => {
+    const cus = NAV.find((g) => g.id === 'cus');
+    expect(cus?.items.map((i) => i.id)).toEqual(['customers', 'whitelist', 'history-events']);
+    expect(navItemByRoute('/customers/history-events')?.id).toBe('history-events');
   });
 
   it('looks an item up by route', () => {

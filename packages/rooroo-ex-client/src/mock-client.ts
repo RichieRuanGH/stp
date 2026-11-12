@@ -1,6 +1,8 @@
 import { integralTicket } from './client';
 import type {
   AccountBalancesResult,
+  AccountEvent,
+  AccountEventsResult,
   CustomerOrgsResult,
   NewExternalId,
   CallRecord,
@@ -43,7 +45,14 @@ export class MockRooRooExClient implements RooRooExClient {
   // database keeps every record any earlier run wrote. Time-based, then counting up.
   private nextId = Date.now() * 1000;
 
-  constructor(private readonly scenario: () => MockScenario = () => 'success') {}
+  /**
+   * `events` is what `accountEvents` will answer with (none by default), so a test, or a local run,
+   * can make an event "exist" on Integral. It is returned whatever the query asks for.
+   */
+  constructor(
+    private readonly scenario: () => MockScenario = () => 'success',
+    private readonly events: () => readonly AccountEvent[] = () => [],
+  ) {}
 
   async newExternalTransactionId(): Promise<NewExternalId> {
     return { ok: true, id: String(this.nextId++) };
@@ -60,6 +69,27 @@ export class MockRooRooExClient implements RooRooExClient {
     return this.scenario() === 'success'
       ? { ok: true, asOf: new Date(), accounts: [] }
       : { ok: false, reason: 'mock: balances not available' };
+  }
+
+  /** Answers with the injected events, or is refused when the scenario is `not-sent` (sign-in fails). */
+  async accountEvents(): Promise<AccountEventsResult> {
+    if (this.scenario() === 'not-sent') return { ok: false, reason: 'mock: sign-in failed' };
+    const events = this.events();
+    return {
+      ok: true,
+      events,
+      evidence: {
+        kind: 'QUERY',
+        endpoint: '/fxiapi/account/v1/accountEvents',
+        request: {},
+        response: { events: events.length },
+        httpStatus: 200,
+        result: 'SUCCESS',
+        error: null,
+        calledAt: new Date(),
+        durationMs: 1,
+      },
+    };
   }
 
   deposit(request: TransferRequest, hooks?: TransferHooks): Promise<TransferResult> {

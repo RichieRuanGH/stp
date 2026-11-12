@@ -32,7 +32,53 @@ export interface RooRooExClient {
    * ask `accountBalances` for each organisation. Read-only. Never throws.
    */
   customerOrgs(): Promise<CustomerOrgsResult>;
+  /**
+   * The deposit and withdrawal events Integral holds for one legal entity (`accountEvents`), every
+   * currency unless one is given, from `fromDate` (a `yyyy-MM-dd`) on. All pages are read. Read-only:
+   * moves nothing. Never throws. See `account-events.ts`.
+   */
+  accountEvents(query: AccountEventsQuery): Promise<AccountEventsResult>;
 }
+
+/** What to ask `accountEvents` for. `currency`, `fromDate` and `toDate` are optional. */
+export interface AccountEventsQuery {
+  readonly ledger: Ledger;
+  readonly currency?: string;
+  /** Inclusive, `yyyy-MM-dd`. */
+  readonly fromDate?: string;
+  /** Inclusive, `yyyy-MM-dd`. */
+  readonly toDate?: string;
+}
+
+/**
+ * One deposit or withdrawal as Integral records it. `amount` has Integral's sign (negative for a
+ * withdrawal); `balance` is from the BROKER's side (a customer deposit makes it more negative), the
+ * opposite of every other balance here, so it must not be mixed with them. Both are decimal strings.
+ */
+export interface AccountEvent {
+  readonly eventType: 'Deposit' | 'Withdraw';
+  /** Integral's own id for the event: its key. */
+  readonly transactionId: string;
+  readonly ticket: string | null;
+  /** What ties the event to a transaction of ours: the id we sent as `externalTransactionId`. */
+  readonly externalTransactionId: string | null;
+  readonly notes: string | null;
+  /** The Integral user who made it (the event's `user`). */
+  readonly user: string | null;
+  readonly createdDate: Date;
+  readonly amount: string;
+  readonly balance: string;
+  readonly currency: string;
+}
+
+/**
+ * Every event of the query, or why there are none. `evidence` is the call of the LAST page: the
+ * client cannot know which event a caller cares about, so a caller that must keep proof that the
+ * query ran stores that call and finds its event in `events`.
+ */
+export type AccountEventsResult =
+  | { readonly ok: true; readonly events: readonly AccountEvent[]; readonly evidence: CallRecord }
+  | { readonly ok: false; readonly reason: string };
 
 /** The customer organisations Integral lists, or why there are none. */
 export type CustomerOrgsResult =
@@ -129,8 +175,9 @@ export interface CallRecord {
   /**
    * TRANSFER is `depositAmount` / `withdrawAmount`. CONFIRM is a separate verification call; the
    * client makes none today, because Integral's answer to the transfer is itself the confirmation.
+   * QUERY is `accountEvents`, read to find out whether a transfer happened.
    */
-  readonly kind: 'TRANSFER' | 'CONFIRM';
+  readonly kind: 'TRANSFER' | 'CONFIRM' | 'QUERY';
   /** The path called, without host or query string. */
   readonly endpoint: string;
   /** The request as sent, minus the password hash and the OTP. */

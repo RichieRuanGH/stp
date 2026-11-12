@@ -1,4 +1,6 @@
 import type { TransferResult } from '@stp/rooroo-ex-client';
+import { withdrawalDisagreement } from '../history-events/event-agreement';
+import type { EventLookup } from '../history-events/transfer-event-lookup.service';
 
 /** What an order becomes once RooRooEx has answered (or not). */
 export type Settlement =
@@ -60,6 +62,58 @@ export function settlementOf(
         reason:
           `No answer from RooRooEx (${result.reason}); the customer may have been debited. ` +
           'Check Integral, then resolve it in the console; do not enter it again.',
+      };
+  }
+}
+
+/**
+ * What an order becomes when its answer never arrived and Integral's events were read for its
+ * external transaction id.
+ *
+ * Only an event that is a Withdraw, in the order's currency, for the order's amount made negative
+ * (Integral's sign) proves the debit: DONE, with the event's own id. Its balance is not used — it
+ * is from the broker's side. Everything else is NEEDS_REVIEW and says which: an event that is
+ * there but different, none at all, or events that could not be read. In none of them is the
+ * order resent.
+ */
+export function settlementFromLookup(
+  lookup: EventLookup,
+  order: {
+    readonly currency: string;
+    readonly amount: string;
+    readonly externalTransactionId: string;
+    /** Why the answer is missing, in words (the client's reason, or that the attempt never finished). */
+    readonly unknownReason: string;
+  },
+): Settlement {
+  const ext = order.externalTransactionId;
+  const tail = 'Check Integral, then resolve it in the console; do not enter it again.';
+  const head = `${order.unknownReason}; the customer may have been debited.`;
+  switch (lookup.kind) {
+    case 'FOUND': {
+      const why = withdrawalDisagreement(lookup.event, order);
+      if (why === null) {
+        return {
+          status: 'DONE',
+          roorooTransactionId: lookup.event.transactionId,
+          balanceAfter: null,
+          availableAfter: null,
+        };
+      }
+      return {
+        status: 'NEEDS_REVIEW',
+        reason: `${head} Integral has an event for externalTransactionId ${ext} (transactionId ${lookup.event.transactionId}) but it is not this debit: ${why}. ${tail}`,
+      };
+    }
+    case 'ABSENT':
+      return {
+        status: 'NEEDS_REVIEW',
+        reason: `${head} Integral's events from ${lookup.fromDate} were read and none carries externalTransactionId ${ext}. ${tail}`,
+      };
+    case 'UNAVAILABLE':
+      return {
+        status: 'NEEDS_REVIEW',
+        reason: `${head} Integral's events could not be read to check (${lookup.reason}). ${tail}`,
       };
   }
 }

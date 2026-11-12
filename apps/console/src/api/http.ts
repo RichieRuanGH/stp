@@ -68,6 +68,14 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   }
 
+  throw await refusal(response, path);
+}
+
+/**
+ * The `ApiError` for an answer that was not a success, after announcing a session that has gone.
+ * Shared by every call that reads a body, JSON or not.
+ */
+async function refusal(response: Response, path: string): Promise<ApiError> {
   const body = (await response.json().catch(() => null)) as {
     code?: string;
     message?: string;
@@ -81,7 +89,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     for (const listener of unauthorizedListeners) listener();
   }
 
-  throw new ApiError(
+  return new ApiError(
     response.status,
     body?.code ?? 'UNEXPECTED_ERROR',
     body?.message ?? `The server returned ${response.status}.`,
@@ -90,8 +98,22 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   );
 }
 
+/** A GET whose answer is a file (the CSV export). Errors are the same `ApiError`s as any call. */
+async function callBlob(path: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, { credentials: 'include' });
+  } catch {
+    throw new ApiError(0, 'API_UNREACHABLE', 'Cannot reach the server. Is the API running?', null);
+  }
+  if (response.ok) return response.blob();
+  throw await refusal(response, path);
+}
+
 export const api = {
   get: <T>(path: string) => call<T>(path),
+  /** A file, as a `Blob`: for downloads. */
+  blob: (path: string) => callBlob(path),
   post: <T>(
     path: string,
     body?: unknown,

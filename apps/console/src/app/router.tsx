@@ -6,6 +6,7 @@ import { ChoosePage } from '../pages/choose/ChoosePage';
 import { ApprovalsPage } from '../pages/approvals/ApprovalsPage';
 import { CustomersPage } from '../pages/customers/CustomersPage';
 import { DepositsPage } from '../pages/deposits/DepositsPage';
+import { HistoryEventsPage } from '../pages/history-events/HistoryEventsPage';
 import { LoginPage } from '../pages/login/LoginPage';
 import { ManualEntryPage } from '../pages/manual/ManualEntryPage';
 import { NotFoundPage } from '../pages/not-found/NotFoundPage';
@@ -32,6 +33,7 @@ const PAGES: Readonly<Record<string, ReactNode>> = {
   waiting: <WaitingConfirmPage />,
   customers: <CustomersPage />,
   whitelist: <WhitelistPage />,
+  'history-events': <HistoryEventsPage />,
   rooroo: <RooRooConnectionPage />,
   'wd-manual': <WithdrawalEntryPage />,
   'wd-tx': <WithdrawalsPage />,

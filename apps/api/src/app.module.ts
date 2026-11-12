@@ -9,6 +9,7 @@ import { ConfigModule } from './config/config.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { DepositsModule } from './modules/deposits/deposits.module';
+import { HistoryEventsModule } from './modules/history-events/history-events.module';
 import { IamModule } from './modules/iam/iam.module';
 import { RawModule } from './modules/raw/raw.module';
 import { StpModule } from './modules/stp/stp.module';
@@ -39,6 +40,7 @@ import { ZaiModule } from './modules/zai/zai.module';
     DepositsModule,
     WithdrawalsModule,
     CustomersModule,
+    HistoryEventsModule,
     IamModule,
   ],
   controllers: [HealthController],

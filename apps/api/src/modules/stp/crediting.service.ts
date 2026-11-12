@@ -11,6 +11,8 @@ import type { Database, Tx } from '../../common/db/db';
 import { DATABASE, SYSTEM_USER_ID } from '../../common/db/db';
 import { withTx } from '../../common/db/with-tx';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
+import { depositDisagreement } from '../history-events/event-agreement';
+import { TransferEventLookup, type EventLookup } from '../history-events/transfer-event-lookup.service';
 import { ROOROO_EX_CLIENT } from '../rooroo-ex/rooroo-ex.module';
 import {
   insertCallLog,
@@ -18,11 +20,15 @@ import {
   insertNotSentCall,
   insertRooRooRecord,
   lockCreditCandidates,
+  lockStillProcessing,
   lockStuckDeposits,
   markAttemptStarted,
+  nextQueryAttempt,
   type CreditCandidate,
+  type StuckDeposit,
 } from './crediting.repository';
 import { upsertLedgerBalance } from './ledger-balance.repository';
+import { LedgerBalanceService } from './ledger-balance.service';
 import { StatusService } from './status.service';
 
 /** What one crediting run did. Logged, and recorded as audit detail. */
@@ -56,7 +62,9 @@ const LEASE_MINUTES = 15;
  *        CONFIRMED            → `rooroo_record` + `deposit_match` → DONE
  *        APPLIED_UNCONFIRMED  → Waiting Confirm, ROOROO_DEPOSIT_FAILED (credited; needs the id)
  *        REJECTED / NOT_SENT  → Waiting Confirm, ROOROO_DEPOSIT_FAILED (a retry is safe)
- *        UNKNOWN              → Waiting Confirm, ROOROO_DEPOSIT_FAILED (never resent blindly)
+ *        UNKNOWN              → Integral's events are read for the external transaction id: found
+ *                               and agreeing → DONE (source EVENT_QUERY); otherwise Waiting Confirm,
+ *                               ROOROO_DEPOSIT_FAILED (never resent)
  *
  * Integral confirms a credit in the answer to the credit itself (its own `transactionId` and the
  * currency it booked), so there is no second call: the `rooroo_record` of a confirmed credit
@@ -75,6 +83,10 @@ export class CreditingService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly status: StatusService,
     private readonly audit: AuditService,
+    /** Reads Integral's events to learn what became of a credit whose answer was lost. */
+    private readonly lookup: TransferEventLookup,
+    /** Refreshed (best effort) for an account whose credit was found through the events. */
+    private readonly ledgerBalances: LedgerBalanceService,
   ) {}
 
   /**
@@ -216,6 +228,10 @@ export class CreditingService {
       },
     );
 
+    // An answer that never came: Integral's events say whether the credit happened. This reads
+    // Integral, so it runs outside every transaction, and it never resends.
+    if (result.outcome === 'UNKNOWN') return this.settleUnknown(item, result, actor);
+
     /**
      * The evidence is committed before anything else is written about a credit that happened.
      *
@@ -243,6 +259,156 @@ export class CreditingService {
       'credit attempt finished',
     );
     return outcome;
+  }
+
+  /**
+   * A credit whose answer never arrived. The deposit's external transaction id is looked up in
+   * Integral's events:
+   *   - found, and a Deposit in the currency and for the amount that were sent: the credit is
+   *     proved. It is booked as DONE from that event;
+   *   - found but different, not found, or the events could not be read: Waiting Confirm for a
+   *     person, with the note saying which. Nothing is resent in any of these cases.
+   * The lost answer is logged first, on its own, as for any credit.
+   */
+  private async settleUnknown(
+    item: { candidate: CreditCandidate; attempt: number; ledger: Ledger; currency: string },
+    result: Extract<TransferResult, { outcome: 'UNKNOWN' }>,
+    actor: AuditActor,
+  ): Promise<'done' | 'unknown'> {
+    const { candidate, ledger, currency } = item;
+    const ext = result.externalTransactionId;
+    const lookup = await this.lookup.find({
+      ledger,
+      currency,
+      externalTransactionId: ext,
+      attemptedAt: result.calls[0]?.calledAt ?? new Date(),
+    });
+    await withTx(this.db, (tx) => this.logAnswer(tx, item, result, actor));
+
+    let eventNote = this.eventNote(lookup, ext, {
+      currency,
+      amount: trimDecimal(candidate.amount),
+    });
+    if (lookup.kind === 'FOUND' && eventNote === null) {
+      const booked = await this.bookFromEvent(
+        {
+          txnId: candidate.txnId,
+          ledger,
+          depositCurrency: candidate.currency,
+          amount: trimDecimal(candidate.amount),
+          externalTransactionId: ext,
+        },
+        lookup,
+        actor,
+      );
+      if (booked === null) {
+        this.log.log({ txnId: candidate.txnId, externalTransactionId: ext }, 'credit found in events');
+        return 'done';
+      }
+      eventNote = booked;
+    }
+    await withTx(this.db, (tx) =>
+      this.toWaiting(
+        tx,
+        candidate.txnId,
+        'ROOROO_DEPOSIT_FAILED',
+        `Outcome unknown (${result.reason}). ${eventNote ?? ''} Check Integral for externalTransactionId ${ext} before doing anything: sending again could credit twice.`,
+        actor,
+      ),
+    );
+    return 'unknown';
+  }
+
+  /**
+   * What reading Integral's events found, in words for the Waiting Confirm note; null when it found
+   * the credit and the event agrees with it (the caller then books it).
+   */
+  private eventNote(
+    lookup: EventLookup,
+    ext: string,
+    sent: { readonly currency: string; readonly amount: string },
+  ): string | null {
+    switch (lookup.kind) {
+      case 'UNAVAILABLE':
+        return `Integral's events could not be read to check (${lookup.reason}).`;
+      case 'ABSENT':
+        return `Integral's events from ${lookup.fromDate} were read and none carries externalTransactionId ${ext}.`;
+      case 'FOUND': {
+        const why = depositDisagreement(lookup.event, sent);
+        return why === null
+          ? null
+          : `Integral has an event for externalTransactionId ${ext} (transactionId ${lookup.event.transactionId}) but it is not this credit: ${why}.`;
+      }
+    }
+  }
+
+  /**
+   * Books a credit that Integral's events prove: the call that read them, the `rooroo_record` made
+   * from the event, the match, and DONE — one transaction. The event's own balance is not used: it
+   * is from the broker's side. Afterwards the account's balances are refreshed, best effort.
+   *
+   * Returns null when it is booked, or the words for the note when the database refused (an event
+   * id already recorded for another deposit, say): the deposit then goes to a person like any other
+   * unproved one. It never throws.
+   */
+  private async bookFromEvent(
+    deposit: {
+      readonly txnId: string;
+      readonly ledger: Ledger;
+      /** The deposit's own spelling of the currency, which the record keeps. */
+      readonly depositCurrency: string;
+      readonly amount: string;
+      readonly externalTransactionId: string;
+    },
+    lookup: Extract<EventLookup, { kind: 'FOUND' }>,
+    actor: AuditActor,
+  ): Promise<string | null> {
+    const { event } = lookup;
+    try {
+      await withTx(this.db, async (tx) => {
+        const callId = await insertCallLog(tx, {
+          txnId: deposit.txnId,
+          callType: 'QUERY_DEPOSIT',
+          attempt: await nextQueryAttempt(tx, deposit.txnId),
+          externalTransactionId: deposit.externalTransactionId,
+          call: lookup.evidence,
+        });
+        const recordId = await insertRooRooRecord(tx, {
+          rooRooDepositId: event.transactionId,
+          callId,
+          source: 'EVENT_QUERY',
+          ledger: deposit.ledger,
+          currency: deposit.depositCurrency,
+          amount: deposit.amount,
+          externalRef: null,
+          confirmRef: null,
+          creditedAt: event.createdDate,
+          responseBody: event,
+        });
+        await insertDepositMatch(tx, {
+          txnId: deposit.txnId,
+          rooRooRecordId: recordId,
+          mismatchFields: [],
+          note: `Found in Integral's events by externalTransactionId ${deposit.externalTransactionId}`,
+        });
+        await this.status.transition(tx, {
+          txnId: deposit.txnId,
+          from: 'PROCESSING',
+          to: 'DONE',
+          actor,
+          note: `Credited on RooRooEx, found in its events: transactionId ${event.transactionId} (externalTransactionId ${deposit.externalTransactionId})`,
+        });
+      });
+    } catch (err) {
+      this.log.error({ txnId: deposit.txnId, err }, 'booking a credit found in the events failed');
+      return `Integral's events show this credit (transactionId ${event.transactionId}) but it could not be recorded here (${err instanceof Error ? err.message : String(err)}).`;
+    }
+    try {
+      await this.ledgerBalances.refreshFor([deposit.ledger]);
+    } catch (err) {
+      this.log.warn({ txnId: deposit.txnId, err }, 'refreshing balances after a credit found in the events failed');
+    }
+    return null;
   }
 
   /**
@@ -427,39 +593,95 @@ export class CreditingService {
     return 'done';
   }
 
-  /** Hands matched deposits that must not be credited again to an operator. */
+  /**
+   * Handles matched deposits that must not be credited again.
+   *
+   * Which deposits is decided in one short transaction; each is then settled on its own, because
+   * Integral is read in between and no lock may be held across that. A deposit whose attempt was
+   * lost or never finished is looked up in Integral's events: found and agreeing, it is booked as
+   * DONE; otherwise it goes to a person. Nothing is ever sent again from here.
+   */
   private async sweepStuck(actor: AuditActor): Promise<number> {
-    return withTx(this.db, async (tx) => {
-      const stuck = await lockStuckDeposits(tx, { limit: 50, leaseMinutes: LEASE_MINUTES });
-      for (const s of stuck) {
-        const ext = s.externalTransactionId ?? 'unknown';
-        if (s.kind === 'CREDITED') {
-          await this.toWaiting(
-            tx,
-            s.txnId,
-            'ROOROO_DEPOSIT_FAILED',
-            `Already credited on RooRooEx (externalTransactionId ${ext}) but not recorded here. Confirm it on Integral and enter its transaction id; do not credit again.`,
-            actor,
-          );
-        } else if (s.kind === 'UNKNOWN') {
-          await this.toWaiting(
-            tx,
-            s.txnId,
-            'ROOROO_DEPOSIT_FAILED',
-            `The outcome of an earlier credit (externalTransactionId ${ext}) is unknown. Check Integral before retrying: sending again could credit twice.`,
-            actor,
-          );
-        } else {
-          await this.toWaiting(
-            tx,
-            s.txnId,
-            'ROOROO_DEPOSIT_FAILED',
-            `Credit attempt ${s.attempt} started but never finished (the process stopped). Check Integral for a credit with ticket ${integralTicket(s.txnId)} (or externalTransactionId ${ext}) before retrying.`,
-            actor,
-          );
-        }
+    const stuck = await withTx(this.db, (tx) =>
+      lockStuckDeposits(tx, { limit: 50, leaseMinutes: LEASE_MINUTES }),
+    );
+    let handled = 0;
+    for (const s of stuck) {
+      try {
+        if (await this.sweepOne(s, actor)) handled += 1;
+      } catch (err) {
+        // Left as it is: the next sweep looks at it again.
+        this.log.error({ txnId: s.txnId, err }, 'sweeping one stuck deposit failed');
       }
-      return stuck.length;
+    }
+    return handled;
+  }
+
+  private async sweepOne(s: StuckDeposit, actor: AuditActor): Promise<boolean> {
+    const ext = s.providerTxnId;
+    const currency = this.config.roorooEx.currencyMap[s.currency];
+    const amount = trimDecimal(s.amount);
+
+    // A credit that was accepted but not recorded is for a person; the rest can be looked up.
+    let eventNote = '';
+    if (s.kind !== 'CREDITED' && s.ledger && currency) {
+      const lookup = await this.lookup.find({
+        ledger: s.ledger,
+        currency,
+        externalTransactionId: ext,
+        attemptedAt: s.claimedAt ?? new Date(),
+      });
+      const note = this.eventNote(lookup, ext, { currency, amount });
+      if (lookup.kind === 'FOUND' && note === null) {
+        // Booked in its own transaction, which must still find the deposit PROCESSING.
+        const gone = await withTx(this.db, async (tx) => !(await lockStillProcessing(tx, s.txnId)));
+        if (gone) return false;
+        const refused = await this.bookFromEvent(
+          {
+            txnId: s.txnId,
+            ledger: s.ledger,
+            depositCurrency: s.currency,
+            amount,
+            externalTransactionId: ext,
+          },
+          lookup,
+          actor,
+        );
+        if (refused === null) return true;
+        eventNote = ` ${refused}`;
+      } else {
+        eventNote = ` ${note ?? ''}`;
+      }
+    }
+
+    return withTx(this.db, async (tx) => {
+      if (!(await lockStillProcessing(tx, s.txnId))) return false;
+      if (s.kind === 'CREDITED') {
+        await this.toWaiting(
+          tx,
+          s.txnId,
+          'ROOROO_DEPOSIT_FAILED',
+          `Already credited on RooRooEx (externalTransactionId ${ext}) but not recorded here. Confirm it on Integral and enter its transaction id; do not credit again.`,
+          actor,
+        );
+      } else if (s.kind === 'UNKNOWN') {
+        await this.toWaiting(
+          tx,
+          s.txnId,
+          'ROOROO_DEPOSIT_FAILED',
+          `The outcome of an earlier credit (externalTransactionId ${ext}) is unknown.${eventNote} Check Integral before retrying: sending again could credit twice.`,
+          actor,
+        );
+      } else {
+        await this.toWaiting(
+          tx,
+          s.txnId,
+          'ROOROO_DEPOSIT_FAILED',
+          `Credit attempt ${s.attempt} started but never finished (the process stopped).${eventNote} Check Integral for a credit with ticket ${integralTicket(s.txnId)} (or externalTransactionId ${ext}) before retrying.`,
+          actor,
+        );
+      }
+      return true;
     });
   }
 

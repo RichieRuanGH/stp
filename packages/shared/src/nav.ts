@@ -26,7 +26,9 @@ export type IconKey =
   | 'scroll'
   | 'cog'
   // Added for Manual entry: a pen, because the deposit is typed in by hand. Not in the prototype.
-  | 'edit';
+  | 'edit'
+  // Added for History Events: a clock, because the page is the history. Not in the prototype.
+  | 'clock';
 
 export type NavItem = {
   readonly id: string;
@@ -270,6 +272,21 @@ export const NAV: readonly NavGroup[] = [
         purpose: b(
           'The wide whitelist used for customer matching: bank accounts and crypto addresses.',
           '用于客户匹配的宽表白名单：银行账户和加密地址。',
+        ),
+        parts: [],
+      },
+      {
+        id: 'history-events',
+        route: '/customers/history-events',
+        title: b('History Events', '历史事件'),
+        icon: 'clock',
+        scope: 'cur',
+        inSprint: true,
+        roles: ALL,
+        perm: b('View: all roles', '查看：所有角色'),
+        purpose: b(
+          "Deposits and withdrawals recorded on Integral for our customers' accounts.",
+          'Integral 上记录的我方客户账户入金与出金事件。',
         ),
         parts: [],
       },

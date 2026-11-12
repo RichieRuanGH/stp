@@ -364,3 +364,255 @@ table.balances tbody tr:hover {
   flex: 0 0 auto;
   min-width: 140px;
 }
+
+/*
+ * A filter that takes several values (components/MultiSelect): a button that reads like the other
+ * filter selects, and a menu of checkboxes under it.
+ */
+.field .lbl {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.multiselect {
+  position: relative;
+}
+.ms-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 96px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ms-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: -8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 170px;
+  max-height: 240px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.field .ms-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.field .ms-item:hover {
+  background: var(--sunk);
+}
+/* The field's own rules strip borders and outlines from every input in it; a checkbox needs them. */
+.field .ms-item input {
+  border: revert;
+  background: revert;
+  outline: revert;
+}
+.ms-clear {
+  margin-top: 4px;
+  padding: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--signal);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+/* The board clips its corners; a menu that opens inside it must not be clipped with them. */
+.board:has(.ms-menu) {
+  overflow: visible;
+}
+
+/*
+ * A card that slides in at the right edge and goes away by itself (components/SideNotice).
+ * The stack is a fixed column under the top bar; cards in it stack and do not move the page.
+ */
+.side-notice-stack {
+  position: fixed;
+  top: 76px;
+  right: 24px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(340px, calc(100vw - 48px));
+  pointer-events: none;
+}
+.side-notice {
+  pointer-events: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--signal);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(5, 12, 22, 0.22);
+  animation: side-notice-in 0.22s ease-out;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.side-notice.warn {
+  border-left-color: var(--wait);
+}
+.side-notice.error {
+  border-left-color: var(--fail);
+}
+.side-notice.leaving {
+  opacity: 0;
+  transform: translateX(16px);
+}
+.side-notice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.side-notice-close {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.side-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--muted);
+}
+@keyframes side-notice-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-notice {
+    animation: none;
+    transition: none;
+  }
+}
+
+/*
+ * A button with a small arrow on its right edge that opens a menu (components/SplitButton).
+ * The two buttons read as one: they share the border and the corners are only rounded outside.
+ */
+.split {
+  position: relative;
+  display: inline-flex;
+}
+.split .split-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.split .split-arrow {
+  margin-left: -1px;
+  padding-left: 8px;
+  padding-right: 8px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.split-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.split-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.split-item:hover,
+.split-item:focus-visible {
+  background: var(--sunk);
+}
+.split-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/*
+ * A filter bar of two rows (History Events): the fields in the first, the dates, the buttons and
+ * the count and last refresh, right-aligned, in the second.
+ */
+.filters.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.filters.stacked .filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* The second row stays one row: the note beside the time zone shortens instead of wrapping. */
+.filters.stacked .filter-row:last-child {
+  flex-wrap: nowrap;
+}
+.filters.stacked .filter-row:last-child > * {
+  flex-shrink: 0;
+}
+.filters.stacked .filter-row:last-child > .meta {
+  margin-left: auto;
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The short label in front of a switch that would otherwise not say what it switches (TZ). */
+.tz-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}

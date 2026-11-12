@@ -5,9 +5,12 @@ import {
   type HttpOptions,
   type TokenStore,
 } from './auth';
+import { fetchAccountEvents } from './account-events';
 import { EXTERNAL_TRANSACTION_ID, integralTicket } from './client';
 import type {
   AccountBalances,
+  AccountEventsQuery,
+  AccountEventsResult,
   CustomerOrgsResult,
   AccountBalancesResult,
   CurrencyBalance,
@@ -315,6 +318,11 @@ export class HttpRooRooExClient implements RooRooExClient {
       if (org) orgs.add(org);
     }
     return { ok: true, orgs: [...orgs] };
+  }
+
+  /** `GET accountEvents`, all pages. The call itself lives in `account-events.ts`. */
+  accountEvents(query: AccountEventsQuery): Promise<AccountEventsResult> {
+    return fetchAccountEvents(this.session, this.http, query, this.now);
   }
 
   private async fetchExternalTransactionId(authorization: string): Promise<string> {

@@ -1,13 +1,16 @@
 /**
  * The RooRooEx (Integral) client's public surface.
  *
- * Callers get the `RooRooExClient` interface — `deposit`, `withdraw`, `newExternalTransactionId` and `accountBalances` — its types, and the two
+ * Callers get the `RooRooExClient` interface — `deposit`, `withdraw`, `newExternalTransactionId`, `accountBalances`, `customerOrgs` and `accountEvents` — its types, and the two
  * implementations to construct. Sign-in, OTP, session tokens, external transaction ids and the
  * answer parsing are internal to `http-client.ts` and `auth.ts`, and are not exported.
  */
 export type {
   AccountBalances,
   AccountBalancesResult,
+  AccountEvent,
+  AccountEventsQuery,
+  AccountEventsResult,
   CallRecord,
   ConfirmedTransfer,
   CurrencyBalance,

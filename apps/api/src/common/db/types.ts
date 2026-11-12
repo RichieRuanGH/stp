@@ -639,6 +639,48 @@ export interface StpDictWithdrawalStatus {
   sort_order: number;
 }
 
+export interface StpHistoryEvent {
+  amount: Numeric;
+  balance: Numeric;
+  created_date: Timestamp;
+  currency: string;
+  event_type: string;
+  external_transaction_id: string | null;
+  integral_user: string | null;
+  ledger_cpty_account: string;
+  ledger_cpty_org: string;
+  ledger_provider: string;
+  notes: string | null;
+  refreshed_at: Timestamp;
+  source_stp: boolean;
+  ticket: string | null;
+  transaction_id: string;
+}
+
+export interface StpHistoryEventBackfill {
+  attempted_at: Timestamp;
+  backfilled_at: Timestamp | null;
+  error: string | null;
+  events: Generated<number>;
+  ledger_cpty_account: string;
+  ledger_cpty_org: string;
+  ledger_provider: string;
+}
+
+export interface StpHistoryEventSyncState {
+  id: Generated<number>;
+  last_attempt_at: Timestamp;
+  last_error: string | null;
+  last_events: number;
+  last_failures: number;
+  last_from_date: Timestamp;
+  last_inserted: number;
+  last_ledgers: number;
+  last_success_at: Timestamp | null;
+  last_trigger: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface StpLedgerBalance {
   as_of: Timestamp;
   available: Numeric;
@@ -843,6 +885,9 @@ export interface DB {
   "stp.dict_txn_status": StpDictTxnStatus;
   "stp.dict_wc_reason": StpDictWcReason;
   "stp.dict_withdrawal_status": StpDictWithdrawalStatus;
+  "stp.history_event": StpHistoryEvent;
+  "stp.history_event_backfill": StpHistoryEventBackfill;
+  "stp.history_event_sync_state": StpHistoryEventSyncState;
   "stp.ledger_balance": StpLedgerBalance;
   "stp.rooroo_call_log": StpRoorooCallLog;
   "stp.rooroo_connection": StpRoorooConnection;

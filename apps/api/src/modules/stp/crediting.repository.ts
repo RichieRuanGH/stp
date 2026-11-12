@@ -132,6 +132,18 @@ export interface StuckDeposit {
   /** Integral's external transaction id of the attempt in question, when one was logged. */
   readonly externalTransactionId: string | null;
   readonly attempt: number;
+  /**
+   * What is needed to look the credit up on Integral and, if it is there, to book it. The external
+   * transaction id of every attempt is the deposit's own `providerTxnId`, so it is known even for an
+   * attempt that never logged anything.
+   */
+  readonly providerTxnId: string;
+  readonly currency: string;
+  readonly amount: string;
+  /** The customer's RooRooEx account, or null for a customer that has none. */
+  readonly ledger: Ledger | null;
+  /** When the attempt was claimed: where a search of Integral's events starts. */
+  readonly claimedAt: Date | null;
 }
 
 /**
@@ -151,12 +163,22 @@ export async function lockStuckDeposits(
     unknown: boolean;
     abandoned: boolean;
     last_external_id: string | null;
+    provider_txn_id: string;
+    currency: string;
+    amount: string;
+    claimed_at: Date | null;
+    ledger_provider: string | null;
+    ledger_cpty_org: string | null;
+    ledger_cpty_account: string | null;
   }>`
     select d.txn_id, d.retry_count, s.credited, s.unknown,
+           d.provider_txn_id, d.currency, d.amount, d.claimed_at,
+           cu.ledger_provider, cu.ledger_cpty_org, cu.ledger_cpty_account,
            (d.retry_count > s.finished
             and d.claimed_at < now() - make_interval(mins => ${opts.leaseMinutes})) as abandoned,
            s.last_external_id
     from stp.deposit_transaction d
+    join customer.customer cu on cu.customer_id = d.customer_id
     cross join lateral (
       select count(*) as finished,
              bool_or(l.result = 'SUCCESS') is true as credited,
@@ -181,7 +203,48 @@ export async function lockStuckDeposits(
     kind: r.credited ? 'CREDITED' : r.unknown ? 'UNKNOWN' : 'ABANDONED',
     externalTransactionId: r.last_external_id,
     attempt: Number(r.retry_count),
+    providerTxnId: r.provider_txn_id,
+    currency: r.currency,
+    amount: r.amount,
+    ledger:
+      r.ledger_provider && r.ledger_cpty_org && r.ledger_cpty_account
+        ? {
+            provider: r.ledger_provider,
+            cptyOrg: r.ledger_cpty_org,
+            cptyAccount: r.ledger_cpty_account,
+          }
+        : null,
+    claimedAt: r.claimed_at,
   }));
+}
+
+/**
+ * Locks one deposit and says whether it is still PROCESSING. The sweep reads Integral between
+ * choosing a deposit and settling it, with no lock held, so it asks again before it writes.
+ */
+export async function lockStillProcessing(tx: Tx, txnId: string): Promise<boolean> {
+  const row = await tx
+    .selectFrom('stp.deposit_transaction')
+    .select('txn_id')
+    .where('txn_id', '=', txnId)
+    .where('status', '=', 'PROCESSING')
+    .forUpdate()
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+/**
+ * The attempt number for the next `QUERY_DEPOSIT` call of a deposit. A manual confirmation writes
+ * its own `QUERY_DEPOSIT` row the same way, so the two never collide on `uq_call_attempt`.
+ */
+export async function nextQueryAttempt(tx: Tx, txnId: string): Promise<number> {
+  const { count } = await tx
+    .selectFrom('stp.rooroo_call_log')
+    .select((eb) => eb.fn.countAll<string>().as('count'))
+    .where('txn_id', '=', txnId)
+    .where('call_type', '=', 'QUERY_DEPOSIT')
+    .executeTakeFirstOrThrow();
+  return Number(count) + 1;
 }
 
 /** Whether RooRooEx accepted a credit for this deposit. Money has moved if so. */
@@ -201,7 +264,7 @@ export async function insertCallLog(
   tx: Tx,
   input: {
     txnId: string;
-    callType: 'CREATE_DEPOSIT' | 'CONFIRM_DEPOSIT';
+    callType: 'CREATE_DEPOSIT' | 'CONFIRM_DEPOSIT' | 'QUERY_DEPOSIT';
     attempt: number;
     externalTransactionId: string;
     call: CallRecord;
@@ -320,7 +383,7 @@ export async function insertRooRooRecord(
     rooRooDepositId: string;
     callId: string;
     /** Which kind of call `callId` is; `stp.check_match` insists the two agree. */
-    source: 'CONFIRM_RESPONSE' | 'TRANSFER_RESPONSE' | 'MANUAL_QUERY';
+    source: 'CONFIRM_RESPONSE' | 'TRANSFER_RESPONSE' | 'MANUAL_QUERY' | 'EVENT_QUERY';
     /** The account Integral booked the credit on. */
     ledger: Ledger;
     currency: string;

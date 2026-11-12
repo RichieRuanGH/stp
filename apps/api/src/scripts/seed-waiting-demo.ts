@@ -13,7 +13,10 @@ import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import { applied, CustomersService } from '../modules/customers/customers.service';
 import { WhitelistService } from '../modules/customers/whitelist.service';
 import { IntakeService } from '../modules/raw/intake.service';
+import { AccountEventsService } from '../modules/account-events/account-events.service';
+import { TransferEventLookup } from '../modules/history-events/transfer-event-lookup.service';
 import { CreditingService } from '../modules/stp/crediting.service';
+import { LedgerBalanceService } from '../modules/stp/ledger-balance.service';
 import { MatchEngineService } from '../modules/stp/match-engine.service';
 import { StatusService } from '../modules/stp/status.service';
 
@@ -189,13 +192,22 @@ export async function seedWaitingDemo(): Promise<void> {
       newExternalTransactionId: () => mock.newExternalTransactionId(),
       accountBalances: () => mock.accountBalances(),
       customerOrgs: () => mock.customerOrgs(),
+      accountEvents: () => mock.accountEvents(),
     };
     // USD is mapped here whatever this process was started with: the demo must reach the client.
     const demoConfig: AppConfig = {
       ...config,
       roorooEx: { ...config.roorooEx, currencyMap: { ...config.roorooEx.currencyMap, USD: 'USD' } },
     };
-    const crediting = new CreditingService(db, client, demoConfig, status, audit);
+    const crediting = new CreditingService(
+      db,
+      client,
+      demoConfig,
+      status,
+      audit,
+      new TransferEventLookup(db, new AccountEventsService(client)),
+      new LedgerBalanceService(db, client),
+    );
 
     const staging: Partial<Record<Case, { s: MockScenario; account?: boolean }>> = {
       NOTREADY: { s: 'success' }, // never reaches the client: the currency has no mapping

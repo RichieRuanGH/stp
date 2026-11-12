@@ -1,6 +1,7 @@
 import type { Bilingual } from '@stp/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   createCustomer,
   customerCounts,
@@ -12,6 +13,7 @@ import {
   updateCustomer,
 } from '../../api/customers';
 import { isApiError } from '../../api/errors';
+import { historyEventsPath } from '../../api/history-events';
 import type { Customer } from '../../api/types';
 import { isRequested } from '../../api/iam';
 import { useAuth } from '../../app/auth-state';
@@ -68,6 +70,7 @@ const COPY = {
     asOf: { en: 'As of', zh: '更新时间' },
   },
   noBalance: { en: 'Not read yet', zh: '尚未读取' },
+  viewHistory: { en: 'View history events', zh: '查看历史事件' },
   newCustomer: { en: 'New customer', zh: '新建客户' },
   editTitle: { en: 'Edit customer', zh: '修改客户' },
   all: { en: 'All', zh: '全部' },
@@ -383,7 +386,26 @@ export function CustomersPage() {
           <tbody>
             {c.balances.map((b) => (
               <tr key={b.currency}>
-                <td className="mono">{b.currency}</td>
+                <td className="mono">
+                  {c.ledgerCptyOrg && c.ledgerCptyAccount ? (
+                    // The account's events in this asset, on the History Events page.
+                    <Link
+                      to={historyEventsPath({
+                        provider: c.ledgerProvider,
+                        cptyOrg: c.ledgerCptyOrg,
+                        cptyLe: c.ledgerCptyAccount,
+                        currency: b.currency,
+                      })}
+                      title={t(COPY.viewHistory)}
+                      aria-label={`${t(COPY.viewHistory)}: ${b.currency}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {b.currency}
+                    </Link>
+                  ) : (
+                    b.currency
+                  )}
+                </td>
                 <td>{t(currencyKind(b.currency) === 'FIAT' ? COPY.fiat : COPY.crypto)}</td>
                 <td className="r mono">{b.balance}</td>
                 <td className="r mono">{b.available}</td>

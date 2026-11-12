@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { WithdrawalSenderService } from '../src/modules/withdrawals/withdrawal-sender.service';
 import { closeTestDatabase, createTestCustomer, testDatabase, uniqueId } from './db-harness';
+import type { AccountEvent } from '@stp/rooroo-ex-client';
 import { bootApp, insertWithdrawalRow, type TestApp } from './withdrawal-fixtures';
+import { must } from './must';
 
 jest.setTimeout(120_000);
 
@@ -62,6 +64,7 @@ const sentFor = (externalId: string) =>
 
 beforeEach(() => {
   t.fake.scenario = 'success';
+  t.fake.events = [];
 });
 
 describe('sending a withdrawal', () => {
@@ -189,5 +192,97 @@ describe('the sweeper', () => {
     });
     await sender.runOnce(randomUUID());
     expect((await order(w.id)).status).toBe('PROCESSING');
+  });
+
+  describe("an unknown outcome is checked against Integral's events", () => {
+    /** The event Integral would hold for a pending order from `pending()` (USD 10, a Withdraw). */
+    const eventFor = (externalId: string, over: Partial<AccountEvent> = {}): AccountEvent => ({
+      eventType: 'Withdraw',
+      transactionId: uniqueId('integral-tx'),
+      ticket: null,
+      externalTransactionId: externalId,
+      notes: null,
+      user: 'BrokerUser1',
+      createdDate: new Date('2026-11-12T01:02:03Z'),
+      amount: '-10',
+      balance: '-90',
+      currency: 'USD',
+      ...over,
+    });
+
+    it('is DONE when the event exists and agrees, and writes no ledger_balance row from it', async () => {
+      t.fake.scenario = 'unknown';
+      const w = await pending();
+      const event = eventFor(w.externalId);
+      t.fake.events = [event];
+      const askedBefore = t.fake.balanceCalls;
+
+      await sendNow(w.id);
+
+      const o = await order(w.id);
+      expect(o.status).toBe('DONE');
+      expect(o.rooroo_transaction_id).toBe(event.transactionId);
+      expect(o.balance_after).toBeNull();
+      expect(sentFor(w.externalId)).toHaveLength(1);
+      expect(
+        await db
+          .selectFrom('stp.ledger_balance')
+          .select('currency')
+          .where('ledger_cpty_account', '=', must(w.ledger).cptyAccount)
+          .execute(),
+      ).toEqual([]);
+      // Instead the account's balances are read from Integral.
+      expect(t.fake.balanceCalls).toBeGreaterThan(askedBefore);
+      expect(await history(w.id)).toEqual(['PROCESSING', 'DONE']);
+    });
+
+    it('is NEEDS_REVIEW and is not sent again when no event carries the id', async () => {
+      t.fake.scenario = 'unknown';
+      const w = await pending();
+      t.fake.events = [eventFor('somebody-elses')];
+
+      await sendNow(w.id);
+
+      const o = await order(w.id);
+      expect(o.status).toBe('NEEDS_REVIEW');
+      expect(o.failure_reason).toMatch(/none carries externalTransactionId/);
+      expect(sentFor(w.externalId)).toHaveLength(1);
+      await sender.runOnce(randomUUID());
+      expect(sentFor(w.externalId)).toHaveLength(1);
+    });
+
+    it('is NEEDS_REVIEW when the event has the wrong sign', async () => {
+      t.fake.scenario = 'unknown';
+      const w = await pending();
+      t.fake.events = [eventFor(w.externalId, { amount: '10' })];
+
+      await sendNow(w.id);
+
+      const o = await order(w.id);
+      expect(o.status).toBe('NEEDS_REVIEW');
+      expect(o.failure_reason).toMatch(/amount is 10/);
+    });
+
+    it('checks a swept stuck order the same way', async () => {
+      const found = await pending({ status: 'PROCESSING', updatedAgo: '20 minutes', createdAgo: '25 minutes' });
+      const absent = await pending({ status: 'PROCESSING', updatedAgo: '20 minutes', createdAgo: '25 minutes' });
+      const event = eventFor(found.externalId);
+      t.fake.events = [event];
+
+      await sender.runOnce(randomUUID());
+
+      expect(await order(found.id)).toMatchObject({
+        status: 'DONE',
+        rooroo_transaction_id: event.transactionId,
+      });
+      // The fake answers every account with the same events, so the other order's id is simply
+      // not among them.
+      const stuck = await order(absent.id);
+      expect(stuck.status).toBe('NEEDS_REVIEW');
+      expect(stuck.failure_reason).toMatch(/never finished/);
+      expect(stuck.failure_reason).toMatch(/none carries externalTransactionId/);
+      expect(sentFor(found.externalId)).toHaveLength(0);
+      expect(sentFor(absent.externalId)).toHaveLength(0);
+    });
   });
 });

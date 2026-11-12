@@ -524,6 +524,78 @@ token **只在 `Set-Cookie` 里**,不在响应体。
 
 ---
 
+## 8B. 历史事件 `/api/v1/history-events`
+
+权限都是 `CUSTOMER_VIEW`(所有角色)。列表读本系统自己的表 `stp.history_event`,**不实时读 Integral**;只有 `refresh` 和 `refresh-if-stale` 会向 Integral 发只读请求。页面与控件见 [CONSOLE_CONTROLS_API_DB.md §8G](CONSOLE_CONTROLS_API_DB.md),后台流程见其 §9.5–9.7。
+
+### `GET /history-events` 与 `/export`
+
+→ 控制台 `listHistoryEvents`(`api/history-events.ts`)。导出接受**同样的筛选**、没有分页。
+
+| 请求参数 | 条件(`stp.history_event`) | 说明 |
+| --- | --- | --- |
+| `cptyOrg` | `ledger_cpty_org ILIKE '%…%' ESCAPE '\'`;`exact=true` 时 `= …` | 包含,不分大小写;`%`、`_`、`\` 当普通字符 |
+| `cptyLe` | `ledger_cpty_account`,同上 | 同上 |
+| `externalTransactionId` | `external_transaction_id ILIKE '%…%' ESCAPE '\'` | 包含,不分大小写;没有外部 ID 的事件填了它就不出现 |
+| `provider` | `ledger_provider = …` | 精确 |
+| `exact` | — | `true` 让 `cptyOrg`、`cptyLe` 精确相等。客户页的币种链接用它 |
+| `currency` | `currency IN (…)` | **一个或多个,逗号分隔**(`ETH,USD`,空格和重复无害,最多 50 个);不传 = 全部 |
+| `fromDate`、`toDate` | `created_date >= (fromDate AT TIME ZONE tz)`、`created_date < ((toDate+1) AT TIME ZONE tz)` | `yyyy-MM-dd`,含当天,**是 `tz` 里的一天**;不是真实日期或 `toDate < fromDate` → 400 |
+| `tz` | — | `UTC`(默认)或 `Australia/Sydney`;其他值 400。导出时还决定 CSV 里时间的写法 |
+| `limit`、`offset` | `LIMIT / OFFSET` | `limit` 1–100,默认 50;导出没有 |
+
+答复(列表):`{ events, total, lastRefreshedAt }`。`lastRefreshedAt` 是 `stp.history_event_sync_state.last_success_at`(UTC,从没成功过为 null)。
+
+| 字段(`HistoryEventResponse`) | 来源 | 说明 |
+| --- | --- | --- |
+| `transactionId` | `transaction_id` | Integral 的事件 ID |
+| `eventType` | `event_type` | `Deposit` / `Withdraw` |
+| `externalTransactionId` | `external_transaction_id` | 与本系统交易关联的唯一依据 |
+| `ticket`、`notes`、`user` | `ticket`、`notes`、`integral_user` | 可空 |
+| `createdDate` | `created_date` | UTC 时刻(ISO 字符串),控制台按所选时区显示 |
+| `amount` | `amount` | 字符串,至少两位小数;Integral 的符号(出金为负) |
+| `balance` | `balance` | 字符串;**经纪商视角**,与 `customer` 页的余额符号相反 |
+| `currency` | `currency` | |
+| `cptyOrg`、`cptyLe` | `ledger_cpty_org`、`ledger_cpty_account` | 读取时查询的账户 |
+| `sourceStp` | `source_stp` | `true` = 外部交易 ID 是本系统入金或出金的 ID |
+| `refreshedAt` | `refreshed_at` | UTC,这条事件最近一次从 Integral 读到的时间 |
+
+### `GET /history-events/currencies`
+
+`{ currencies: string[] }`:`SELECT DISTINCT currency FROM stp.history_event ORDER BY currency`。
+
+### `GET /history-events/export`
+
+`text/csv; charset=utf-8`,`Content-Disposition: attachment; filename="history-events-<UTC 日期>.csv"`,`Cache-Control: no-store`。14 列(见 CONSOLE_CONTROLS_API_DB.md §8G「CSV 格式」)。超过 50 000 行 → 422 `EXPORT_TOO_LARGE`。
+
+### `POST /history-events/refresh`
+
+请求体可选:`{ "full": true }`(别的字段或非布尔值 → 400)。不带 = 普通更新:每个账户从今天(UTC)起读,从没读过全部历史的账户读全部;`full: true` = **所有**账户从头读全部历史。答复 `{ refreshed: true, summary }`:
+
+| `summary` 字段 | 含义 |
+| --- | --- |
+| `ledgers` | 读了多少个账户(每个一次调用,所有币种) |
+| `events` | Integral 返回的事件数(新的和已有的) |
+| `inserted` | 新存入的事件数 |
+| `backfilled` | 这次第一次(或被要求)全量读取并成功的账户数 |
+| `failures[]` | `{ cptyOrg, cptyAccount, reason }`:读不了的账户和原因。**不影响其他账户** |
+| `balanceRefresh` | `{ ledgers, failures }`:有新事件的账户刷新余额的结果 |
+
+只有**所有账户都失败**才返回 502 `HISTORY_REFRESH_FAILED`;否则 200。每次执行都写 `stp.history_event_sync_state`(触发来源 `UPDATE_BUTTON`)。
+
+### `POST /history-events/refresh-if-stale`
+
+页面打开时调用。答复 `{ refreshed, lastRefreshedAt, summary? }`:最近一次**成功**同步超过 60 分钟(或从没成功过),**或有账户从没尝试过全量读取**,并且上次尝试若失败已过 5 分钟 → 同步(`refreshed: true` 并带 `summary`);否则什么也不做(`refreshed: false`)。读取失败不会变成错误:失败在 `summary.failures` 里。
+
+### 写入了什么
+
+| 表 | 谁写 | 内容 |
+| --- | --- | --- |
+| `stp.history_event` | `refresh`、`refresh-if-stale`、夜间任务、结果不明核对 | upsert 事件;已有的只更新 `refreshed_at` 和 `source_stp` |
+| `stp.history_event_backfill` | 同上(全量读取时) | 与事件同一事务;失败记 `error` |
+| `stp.history_event_sync_state` | 同上(每次同步) | 单行:最近一次尝试 / 成功、触发来源、起始日期、各项计数、第一条失败原因 |
+| `stp.ledger_balance` | 同上(有新事件的账户) | `source=REFRESH`,从 Integral 的余额接口来,**不用事件里的 `balance`** |
+
 ## 9. 尚未接通的部分
 
 | 位置                          | 现状                                                                                  |

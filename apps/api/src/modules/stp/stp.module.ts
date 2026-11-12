@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { EventLookupModule } from '../history-events/event-lookup.module';
 import { IamModule } from '../iam/iam.module';
 import { RooRooExModule } from '../rooroo-ex/rooroo-ex.module';
 import { CreditingService } from './crediting.service';
@@ -21,7 +22,7 @@ import { StatusService } from './status.service';
  * an admin permission and is not required for the pipeline to work.
  */
 @Module({
-  imports: [RooRooExModule, IamModule],
+  imports: [RooRooExModule, IamModule, EventLookupModule],
   providers: [
     StatusService,
     MatchEngineService,

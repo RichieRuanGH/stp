@@ -359,6 +359,69 @@ _字典表(`raw`):`dict_adaptor_result`、`dict_error_resolution`。结构与取
 - **状态**:`status`(NEW/PROCESSING/WAITING_CONFIRM/DONE/FAILED);`status=WAITING_CONFIRM` ⟺ `wc_reason` 非空;`status=PROCESSING` ⟺ `claimed_at` 非空(租约);`next_retry_at` 仅 PROCESSING;`DONE` 必须有客户且必须存在一致的 `MATCHED` RooRoo 记录;`DONE`/`FAILED` 终态后禁止修改(`trg_txn_guard_final`);每次 UPDATE `row_version + 1`。
 - `amount > 0`,`fee_amount >= 0`,金额为 `numeric(38,18)`。付款账号列在插入后冻结(`trg_txn_sender_frozen`)。
 
+#### `stp.history_event`
+
+Integral 上记录的、我方客户账户的入金与出金事件(`accountEvents`)的本地副本:每个 Integral 事件一行,主键是 Integral 自己的事件 ID。「历史事件」页读它;同步(`HistoryEventSyncService`)和「结果不明的入金/出金核对」写它。迁移 `20261112000021`。
+
+| 列                        | 类型           | 可空 | 键 / 外键                                                |
+| ------------------------- | -------------- | ---- | -------------------------------------------------------- |
+| `transaction_id`          | text           |      | PK(Integral 的 `transactionId`,非空白)                  |
+| `event_type`              | text           |      | `Deposit` / `Withdraw`(CHECK)                            |
+| `external_transaction_id` | text           | ✓    | 与本系统交易关联的**唯一依据**,见下                      |
+| `ticket`                  | text           | ✓    |                                                          |
+| `notes`                   | text           | ✓    |                                                          |
+| `integral_user`           | text           | ✓    | 事件里的 `user`                                          |
+| `created_date`            | timestamptz    |      | Integral 的 `createdDate`(UTC)                          |
+| `amount`                  | numeric(38,18) |      | Integral 的符号:出金为负                                 |
+| `balance`                 | numeric(38,18) |      | **经纪商视角**(客户入金让它更负),**不能**写进 `ledger_balance` |
+| `currency`                | text           |      | 非空白                                                   |
+| `ledger_provider`         | text           |      | 读取时查询的账户(事件本身不带账户,所以随行保存)         |
+| `ledger_cpty_org`         | text           |      | 同上                                                     |
+| `ledger_cpty_account`     | text           |      | 同上                                                     |
+| `source_stp`              | boolean        |      | 是否由本系统发起,见下                                    |
+| `refreshed_at`            | timestamptz    |      | 这条事件最近一次从 Integral 读到的时间                   |
+
+- 索引:`(created_date DESC)`、`(ledger_cpty_org, ledger_cpty_account)`、`(currency)`、`(external_transaction_id)`。
+- **没有外键**:账户不是单独的表,事件与客户的关系靠三个 `ledger_*` 列。
+- `source_stp`:`external_transaction_id` 等于 `stp.deposit_transaction.provider_txn_id` 或 `stp.withdrawal_transaction.external_transaction_id` 时为真(精确相等,**只看这个 ID**,不看事件类型、`transactionId`、`ticket`)。每次重新读到该事件都会重新计算,所以先看到事件、后记录交易的情况也能被补上。入金一侧用索引 `ix_txn_provider_txn_id`(迁移 `20261112000022`),出金一侧用已有的 `ux_withdrawal_external_id`。
+- 不是仅追加表:事件在 Integral 上不会变,但 `source_stp` 和 `refreshed_at` 会。
+
+#### `stp.history_event_backfill`
+
+哪些客户账户已经把**全部历史**从 Integral 读进来了。普通同步只读「某天起」的事件,一个新账户(或刚建的表)没有历史,第一次必须读全部——靠这张表知道哪些账户做过。每个账户一行。迁移 `20261112000024`。
+
+| 列                    | 类型        | 可空 | 键 / 外键                       |
+| --------------------- | ----------- | ---- | ------------------------------- |
+| `ledger_provider`     | text        |      | PK(组合)                        |
+| `ledger_cpty_org`     | text        |      | PK(组合)                        |
+| `ledger_cpty_account` | text        |      | PK(组合)                        |
+| `attempted_at`        | timestamptz |      | 最近一次尝试全量读取的时间      |
+| `backfilled_at`       | timestamptz | ✓    | 全部历史存入的时间;失败时为空   |
+| `events`              | integer     |      | 那次全量读到的事件数,≥ 0       |
+| `error`               | text        | ✓    | 上次失败的原因;成功时为空       |
+
+- `ck_backfill_outcome`:`backfilled_at` 为空 ⟺ `error` 非空。
+- 全量读取**全有或全无**:事件和这一行在同一个事务里写,且只在所有页都读完后才写。
+- 「全量更新」会再次全量读取已有记录的账户:成功就覆盖这一行;**失败不会抹掉**之前成功的记录。尝试过但失败的账户(`backfilled_at` 为空)每次同步都会再读全量,但不会让页面打开时的检查每次都去请求 Integral(检查只看「完全没有行」的账户)。
+
+#### `stp.history_event_sync_state`
+
+最近一次同步做了什么。**永远只有一行**(`id = 1`,CHECK),第一次同步插入,没有种子数据。页面「60 分钟才更新」的规则和「Last refreshed」都读它,所以某天没有任何事件也不会让每次打开页面都去请求 Integral。迁移 `20261112000021`。
+
+| 列                | 类型        | 可空 | 键 / 外键                                       |
+| ----------------- | ----------- | ---- | ----------------------------------------------- |
+| `id`              | smallint    |      | PK,默认 1,`CHECK (id = 1)`                      |
+| `last_attempt_at` | timestamptz |      | 最近一次尝试(不论成败)                          |
+| `last_success_at` | timestamptz | ✓    | 最近一次**成功**(不是所有账户都失败);从没成功过为空 |
+| `last_trigger`    | text        |      | `PAGE_OPEN` / `UPDATE_BUTTON` / `NIGHTLY`       |
+| `last_from_date`  | date        |      | 这次要求的起始日期                              |
+| `last_ledgers`    | integer     |      | 读了多少个账户                                  |
+| `last_events`     | integer     |      | Integral 返回的事件数(新的和已有的)             |
+| `last_inserted`   | integer     |      | 新存入的事件数                                  |
+| `last_failures`   | integer     |      | 失败的账户数                                    |
+| `last_error`      | text        | ✓    | 第一条失败原因                                  |
+| `updated_at`      | timestamptz |      |                                                 |
+
 #### `stp.ledger_balance`
 
 Integral 最近一次报告的账本余额的本地副本:**当前状态**,每个账本 × 币种一行,有两种刷新方式:① 入金/出金成功后用应答里的 `balance` / `available` 覆盖(`source = DEPOSIT / WITHDRAWAL`);② 客户页「刷新余额」从 Integral 读取后覆盖(`source = REFRESH`)。较旧的数字不覆盖较新的(看 `as_of`)。币种是 Integral 的 `ccy`。
@@ -437,7 +500,7 @@ RooRooEx(Integral)连接配置,**只有一行**(`connection_id = 1`):地址、�
 
 #### `stp.rooroo_record`
 
-我们见到的每条 RooRooEx 入账记录,**仅追加**。`source` ∈ `TRANSFER_RESPONSE`(入账调用自己的应答,Integral 现用)、`CONFIRM_RESPONSE`(独立的确认调用)、`MANUAL_QUERY`(人工查询)。
+我们见到的每条 RooRooEx 入账记录,**仅追加**。`source` ∈ `TRANSFER_RESPONSE`(入账调用自己的应答,Integral 现用)、`CONFIRM_RESPONSE`(独立的确认调用)、`MANUAL_QUERY`(人工查询)、`EVENT_QUERY`(入账答复丢失后,在 Integral 的历史事件里按外部交易 ID 找到并核对一致,迁移 `20261112000023`;对应的调用是 `QUERY_DEPOSIT`,可以以 `AUTO` 方式结案,不同于只能以 `MANUAL` 结案的 `MANUAL_QUERY`)。
 
 | 列                    | 类型           | 可空 | 键 / 外键                          |
 | --------------------- | -------------- | ---- | ---------------------------------- |

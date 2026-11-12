@@ -91,11 +91,12 @@ are internal to it.
 | **Credit (上分)** | `POST /fxiapi/account/depositAmount`     | Body and answers below                                                                                                                                          |
 | **Debit (下分)**  | `POST /fxiapi/account/withdrawAmount`    | Same body, same answers                                                                                                                                         |
 
-Not used: the balance endpoints (see §1), `accountEvents` (deposit/withdraw history — the broker
-user has no permission, and the transfer's own answer makes it unnecessary; it would only matter
-for a later reconciliation job, and no response sample exists), the LP contra balance (no
-permission), own balances (customer-facing), the old all-currencies endpoint (retired), and the
-balance subscription (the delivery channel is undocumented).
+Also used, read-only: `GET /fxiapi/account/v1/accountEvents` (deposit and withdrawal history; see
+"History events" in §8). It is reached through `AccountEventsService` in the API.
+
+Not used: the balance endpoints (see §1), the LP contra balance (no permission), own balances
+(customer-facing), the old all-currencies endpoint (retired), and the balance subscription (the
+delivery channel is undocumented).
 
 Transfer body (example values are fake):
 
@@ -187,9 +188,10 @@ Refusal (saved UAT response):
    Duplicates: **yes** — a repeated `externalTransactionId` is refused with `Account.ValidationError.Duplicate.External.TransactionId` (from the Balance Ops system's client). So a lost answer can later be settled by sending the same id again; that is not done automatically yet.
    collection says any well-formed string is accepted as the id (its withdraw sample uses
    `SelfDefnedID`), so we could derive the id from `txn_id`; we do not, until that is known.
-3. **Can we look a credit up by our reference?** Not with this user (no `accountEvents`
-   permission). It is no longer needed to confirm a credit: the answer to the credit is the
-   confirmation. It would still be needed to settle an **unknown** outcome.
+3. **Can we look a credit up by our reference?** Yes, since 2026-11-12: `accountEvents` works for the
+   broker user, and an event carries the `externalTransactionId` we sent. It is not needed to confirm
+   a credit (the answer to the credit is the confirmation); it settles an **unknown** outcome (§8,
+   "History events").
 4. **What does a timeout mean?** **Unknown** — open question 3. Treated as "may have been
    applied": the deposit goes to Waiting Confirm with the external transaction id, and is never
    resent.
@@ -205,7 +207,7 @@ The client reads the answer (`packages/rooroo-ex-client/src/http-client.ts`, `re
 | `OK`, different `ccy`                                              | `CONFIRMED`           | SUCCESS     | DONE (the currency Integral booked is not compared)     | —                                                                                                  |
 | `OK` without `transactionId` or `ccy`                              | `APPLIED_UNCONFIRMED` | SUCCESS     | Waiting Confirm · ROOROO_DEPOSIT_FAILED (kind CREDITED) | No; confirm it with Integral's id (cannot be marked failed)                                        |
 | `ERROR` with `Account.ValidationError.*`                           | `REJECTED`            | FATAL       | Waiting Confirm · ROOROO_DEPOSIT_FAILED                 | Yes, by the operator's Retry: nothing moved                                                        |
-| `ERROR` with any other code, 5xx, no answer, or an answer not JSON | `UNKNOWN`             | RETRYABLE   | Waiting Confirm · ROOROO_DEPOSIT_FAILED                 | **Never** automatically; the operator confirms it from Integral, or sends again (same external id) |
+| `ERROR` with any other code, 5xx, no answer, or an answer not JSON | `UNKNOWN`             | RETRYABLE   | Integral's events are read for the external id: found and agreeing → DONE (source `EVENT_QUERY`); otherwise Waiting Confirm · ROOROO_DEPOSIT_FAILED | **Never** automatically; the operator confirms it from Integral, or sends again (same external id) |
 | HTTP 4xx                                                           | `REJECTED`            | FATAL       | Waiting Confirm · ROOROO_DEPOSIT_FAILED                 | Yes, by the operator's Retry                                                                       |
 | sign-in or transaction id failed (nothing sent)                    | `NOT_SENT`            | FATAL       | Waiting Confirm · ROOROO_DEPOSIT_FAILED                 | Yes, by the operator's Retry                                                                       |
 
@@ -261,6 +263,56 @@ compute, and other activity on the ledger changes it between our calls.
   (`POST /api/v1/rooroo-ex/external-transaction-id`, which calls `getNewExternalTxId`; it signs in first if there
   is no token) or a random `RooRoo_STP_` + 12 hex digits made in the browser. Typing one by hand is always
   possible. A clash is refused by the duplicate rule and another is generated.
+
+### History events
+
+`GET /fxiapi/account/v1/accountEvents` returns the Deposit and Withdraw events Integral holds for one
+legal entity. `providerOrg`, `cptyOrg` and `cptyLe` are required; **`currency` is optional** (left out,
+every currency is returned: verified on UAT 2026-11-12, although the API guide says it is required);
+`fromDate` / `toDate` are `yyyy-MM-dd`, inclusive; `skipCount` and `limit` (1 to 1000) page. The
+answer is `{ events, skipCount, limit, totalCount, hasMore }`. Amounts are JSON numbers, so the client
+quotes `amount` and `balance` in the raw text before parsing and refuses anything that is not a plain
+decimal. An event's **`balance` is from the broker's side** (a customer deposit makes it more negative),
+the opposite of every other balance here, so it is never copied into `stp.ledger_balance`.
+
+- **Where it lives.** `stp.history_event`, one row per Integral `transactionId`, with the account it
+  was read for, `refreshed_at` and `source_stp`; and `stp.history_event_sync_state`, the single row
+  that records the last sync. Console: Customers → History Events (read from the table, filters,
+  Update, Export CSV, a UTC / AU switch).
+- **`source_stp`.** True when the event's `externalTransactionId` equals a deposit's `provider_txn_id`
+  or a withdrawal's `external_transaction_id`. Only that id takes part: not the event type, not the
+  `transactionId`, not the `ticket`. Recomputed each time the event is read again.
+- **The first read of an account is the whole history.** A normal sync asks from a date on, so an
+  account that has never been read (a new customer, or the table just created) is asked for
+  everything, once, and `stp.history_event_backfill` records that (all or nothing: stored with the
+  note in one transaction, after every page was read). An account whose full read fails keeps a row
+  with the error, is read in full again by the next sync run, and does not make the page-open check
+  call Integral each time. Opening the page also syncs when an account has never been tried.
+- **When it is read.** (1) The Update button: every customer account, from today (UTC). A dropdown beside
+  it chooses _Full update_ instead (`POST /history-events/refresh` with `{ "full": true }`): every
+  account is read from the very beginning again, which can take a while. (2) Opening the
+  page: only if the last _successful_ sync is over 60 minutes old (read from the sync-state row, so a
+  quiet day does not cause a call per page open); after a failed sync, not again for 5 minutes. (3) A
+  job at 03:00 server time, from three days ago. One call per account, all currencies; one sync at a
+  time.
+- **Console and endpoints.** The page filters by organisation and legal entity (contains, ignoring
+  case; exactly equal with `exact=true`, which a link from a customer's balance uses together with
+  `provider`), external transaction id (contains), one or more currencies (`currency=ETH,USD`) and a
+  day range counted in the chosen time zone (`UTC` or `Australia/Sydney`); nothing is searched until
+  Apply or Enter, and the applied conditions are kept in the address. Times are stored in UTC and
+  shown in either zone. The CSV export takes the same filters. Page, controls and field mapping:
+  `docs/CONSOLE_CONTROLS_API_DB.md` §8G and §9.5–9.7, `docs/FRONTEND_API_DB_MAPPING.md` §8B.
+- **Balances.** An account that got events not seen before has its balances refreshed once from
+  Integral's balance endpoint (`LedgerBalanceService.refreshFor`).
+- **Unknown outcomes.** When a deposit's or withdrawal's answer never arrived, or its attempt never
+  finished, `TransferEventLookup` reads the account's events for that currency from the day before the
+  attempt and looks for the transfer's external transaction id. Found, and a Deposit / Withdraw in the
+  currency and for the amount that were sent (a withdrawal's event amount is negative): the transfer is
+  proved. A deposit becomes DONE with a `rooroo_record` of source `EVENT_QUERY` pointing at a
+  `QUERY_DEPOSIT` call; a withdrawal becomes DONE with the event's id. Found but different, not found,
+  or the events could not be read: Waiting Confirm (deposit) or NEEDS_REVIEW (withdrawal) with a note
+  saying which. **Nothing is ever resent.** Every event read is stored on the way. No Integral call is
+  made inside a database transaction.
 
 ### The session token
 
@@ -330,7 +382,7 @@ Environment: `ROOROO_EX_MODE` (`mock` by default; `http` uses the saved connecti
 
 Answered by the saved responses: what a transfer returns on success and refusal (§5); that
 `pword` is the plain password (inferred); that `externalTransactionId` may be our own value; that
-`accountEvents` is not needed to confirm a credit.
+`accountEvents` is not needed to confirm a credit (but it settles an unknown one, §8).
 
 1. Is the OTP single-use? (Inferred yes: §4.) May two calls share one 30-second window?
 2. ~~Is `externalTransactionId` enforced unique?~~ Answered: yes, with the error above. Still open: may the same id be resent by us safely after an unknown outcome (we expect so: either it books, or it is refused as a duplicate)?
@@ -341,8 +393,8 @@ Answered by the saved responses: what a transfer returns on success and refusal 
 4. Rate limits, and the production base URL.
 5. Is `pword` really the plain password, or is the sample's `{{pass}}` a typo for the MD5 variable
    (`{{passMD5}}`)? **(Confirm on the first call.)**
-6. Can the broker user be granted `accountEvents`? Only needed to settle unknown outcomes and to
-   reconcile; its response shape is not in the collection.
+6. ~~Can the broker user be granted `accountEvents`?~~ Answered: yes (2026-11-12); `currency` is
+   optional there, although the API guide says it is required.
 
 ## 10. Not built yet
 
@@ -356,8 +408,9 @@ Answered by the saved responses: what a transfer returns on success and refusal 
 - A contract test against the sandbox: needs credentials.
 - Amount verification. Integral does not echo the amount, so a wrong amount booked by Integral
   would not be seen. Decided 2026-10-13: not handled for now; the local balance is simply updated
-  from the `balance` and `available` in each answer. A reconciliation against balances or
-  `accountEvents` would close this.
+  from the `balance` and `available` in each answer. (A found event does carry an `amount`, which an
+  unknown-outcome check compares; a normal answer is still not verified.) A reconciliation against
+  the stored history events would close this.
 - A "test connection" button on the RooRooEx page. It would sign in for real and so spend an OTP
   step; left out until the requirements are settled.
 
@@ -381,4 +434,6 @@ did go through, Integral refuses the repeat as `Duplicate.External.TransactionId
 credited twice; that answer is itself an "unknown", pointing the operator at Integral.
 _Confirm_ writes a `QUERY_DEPOSIT` call-log row (the operator's own check, as evidence), a
 `rooroo_record` with source `MANUAL_QUERY`, and a MANUAL `deposit_match` in the operator's name.
-No automatic look-up yet: it would need `accountEvents`, which this user cannot call.
+The operator's _Send again_ and _Confirm_ are unchanged. What is automatic is the look-up of an
+unknown outcome in Integral's events (§8, "History events"): it runs when the answer is lost, and
+when a deposit that was left unknown or unfinished comes back through the sweep.

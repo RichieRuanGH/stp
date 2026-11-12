@@ -312,13 +312,54 @@ export async function settleProcessing(
   return true;
 }
 
-/** PROCESSING orders whose attempt began over `leaseMinutes` ago with no answer recorded. */
-export async function lockStuck(tx: Tx, leaseMinutes: number): Promise<string[]> {
-  const r = await sql<{ withdrawal_id: string }>`
-    select withdrawal_id from stp.withdrawal_transaction
+/** A PROCESSING order whose attempt began long ago and never recorded an answer. */
+export interface StuckWithdrawal {
+  readonly withdrawalId: string;
+  readonly externalTransactionId: string;
+  readonly ledger: { readonly provider: string; readonly cptyOrg: string; readonly cptyAccount: string };
+  readonly currency: string;
+  readonly amount: string;
+  readonly attempt: number;
+  /** When the attempt was claimed: where a search of Integral's events starts. */
+  readonly startedAt: Date;
+}
+
+/**
+ * PROCESSING orders whose attempt began over `leaseMinutes` ago with no answer recorded, with what
+ * is needed to look each up on Integral. Changes nothing: the caller reads Integral for each and
+ * then settles it in a transaction of its own (`settleProcessing` writes only to an order that is
+ * still PROCESSING), so no lock is held while Integral is being read.
+ */
+export async function lockStuck(tx: Tx, leaseMinutes: number): Promise<StuckWithdrawal[]> {
+  const r = await sql<{
+    withdrawal_id: string;
+    external_transaction_id: string;
+    ledger_provider: string;
+    ledger_cpty_org: string;
+    ledger_cpty_account: string;
+    currency: string;
+    amount: string;
+    attempt_count: number;
+    updated_at: Date;
+  }>`
+    select withdrawal_id, external_transaction_id, ledger_provider, ledger_cpty_org,
+           ledger_cpty_account, currency, amount, attempt_count, updated_at
+      from stp.withdrawal_transaction
      where status = 'PROCESSING' and updated_at < now() - make_interval(mins => ${leaseMinutes})
        for update skip locked`.execute(tx);
-  return r.rows.map((x) => x.withdrawal_id);
+  return r.rows.map((x) => ({
+    withdrawalId: x.withdrawal_id,
+    externalTransactionId: x.external_transaction_id,
+    ledger: {
+      provider: x.ledger_provider,
+      cptyOrg: x.ledger_cpty_org,
+      cptyAccount: x.ledger_cpty_account,
+    },
+    currency: x.currency,
+    amount: x.amount,
+    attempt: Number(x.attempt_count),
+    startedAt: x.updated_at,
+  }));
 }
 
 // ---- reading and resolving -----------------------------------------------------------------

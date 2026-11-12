@@ -39,6 +39,7 @@
 | `/deposits/waiting`    | WaitingConfirmPage     | 是       | 待确认                      |
 | `/customers`           | CustomersPage          | 是       | 客户                        |
 | `/customers/whitelist` | WhitelistPage          | 是       | 白名单                      |
+| `/customers/history-events` | HistoryEventsPage | 是       | 历史事件(Integral 的入金/出金事件) |
 | `/admin/rooroo`        | RooRooConnectionPage   | 是       | RooRooEx 连接(仅 admin)     |
 | 其余 17 个导航项       | PlaceholderPage        | 是       | 只显示规划说明,无任何请求   |
 | 其它路径               | NotFoundPage           | 是       |                             |
@@ -371,6 +372,8 @@ Integral 返回的外部交易号 = 入金自己的交易号(`provider_txn_id`),
 
 **默认打开「启用」页签**(已关闭的客户不挤占工作列表,点「全部」或「已关闭」可见)。列:客户(名称 + 客户 id)← `customer_name`、`customer_id`;**每个有账户的客户,名称下有「RooRooEx 余额 (n)」折叠按钮(▸/▾,点它不会打开修改抽屉),展开后是一张小表:币种 / 类型(法币或加密货币)/ 余额 / 可用 / 更新时间 ← `stp.ledger_balance`(每币种一行,原样字符串,不求和;没读过显示「尚未读取」)。类型由币种代码判断:ISO 4217 货币为法币,其余为加密货币(系统没有资产清单,这是规则不是数据)**;尚未读取显示「尚未读取」)**;客户组织(下面小字是 Provider)← `ledger_cpty_org`、`ledger_provider`;法人实体(账户)← `ledger_cpty_account`;状态 ← `status`。**没有 RooRooEx 账户的老客户**在「客户组织」列显示「尚无 RooRooEx 账户」。**白名单 / 近 30 天入金 / 最近入金 / 最近修改 四列目前永远显示「–」**(没有对应数据来源)。排序 `created_at` 倒序,默认前 50 行。
 
+**余额表里的币种代码是链接**(客户有 RooRooEx 账户时),点击跳到「历史事件」页,按该客户的三个定位字段精确筛选该账户、该币种的事件,见 §8G。
+
 **暂停(SUSPENDED)与关闭(CLOSED)在后台的区别**(按代码和数据库核实):
 
 | 方面              | 暂停                                                                    | 关闭                                                                                   |
@@ -647,6 +650,91 @@ Integral 返回的外部交易号 = 入金自己的交易号(`provider_txn_id`),
 
 任何人用一次性密码(新建用户或重置密码后)登录,**`must_change_password` 为真时,除了「查看自己」「退出」「修改密码」,API 其它接口一律 403 `PASSWORD_CHANGE_REQUIRED`**,控制台会把所有页面重定向到这里。`POST /auth/change-password`:要当前密码;新密码须符合密码规则(10–20 位、不低于安全策略的最短长度、含大写字母、小写字母和特殊字符;不满足时 400 `PASSWORD_TOO_WEAK`,并说明缺什么),且不能与当前相同。前端在提交前就按规则提示。成功后清除标记并进入系统。数据库要求「自己改密码」时同一事务里先有 `PASSWORD_CHANGED` 审计事件(`iam.require_credential_approval`),服务按此顺序写。
 
+## 8G. 历史事件 `/customers/history-events`
+
+权限:`CUSTOMER_VIEW`(所有角色)。导航:客户 → 历史事件(图标:时钟)。
+
+这一页显示 **Integral 上记录的、我方客户账户的入金(Deposit)与出金(Withdraw)事件**。列表读**本系统自己的表** `stp.history_event`,不是实时读 Integral;只有「更新」和页面打开时的检查才会向 Integral 发只读请求(`accountEvents`,见 §9.5)。
+
+### 页面结构
+
+- **右上角**(从左到右):`更新 ▾`(拆分按钮)、`导出 CSV`、`TZ [UTC] [AU]`(带边框的时区开关)。
+- **搜索区,两行**:第一行:客户组织、法人实体、External transaction ID、币种(多选);第二行:起始日期、截止日期、`应用`、`清除全部`,最右边是说明文字「N shown · Last refreshed: …」。
+- **表格 8 列**:Transaction ID、Type、Customer org、Legal entity、Currency、Amount、User、Source。点击一行,右侧打开抽屉看全部信息。
+- **右侧卡片**:所有「做完了什么 / 出了什么错」的提示都是右上角滑入、约 3 秒后淡出的卡片(见下)。
+
+### 控件
+
+| 控件 | 操作 | 前端行为 | 请求 | 数据库 |
+| --- | --- | --- | --- | --- |
+| 页面打开 | 加载 | 先读地址栏里的条件(见「地址栏」),立即读列表;同时发一次「过期才更新」检查,后台进行,不挡页面 | `GET /history-events?…`、`GET /history-events/currencies`、`POST /history-events/refresh-if-stale` | **R** `stp.history_event`。检查:**R** `stp.history_event_sync_state`、`stp.history_event_backfill`、`customer.customer`;需要时执行 §9.5 |
+| 客户组织、法人实体、External transaction ID | 输入 | 只改「待应用」条件,**不搜索**。三者都是「包含」、不分大小写;`%`、`_` 当普通字符 | 无 | 无 |
+| 币种(多选) | 勾选 | 同上。选项是表里出现过的币种(去重、排序);什么都不选 = 全部;选 1–3 个显示代码,超过 3 个显示「N 种币种」,菜单底部「清除选择」 | `GET /history-events/currencies` | **R** `SELECT DISTINCT currency FROM stp.history_event` |
+| 起始日期、截止日期 | 选择 | 同上。含当天,**按所选时区的整天**算;截止早于起始时「应用」变灰并出现红色提示 | 无 | 无 |
+| **应用**(或在任意输入框按回车) | 点击 / 回车 | 把待应用条件变成已应用:请求列表、回到第 1 页、更新地址栏。条件和上次完全一样时,重新读取一次 | `GET /history-events?cptyOrg&cptyLe&externalTransactionId&provider&exact&currency&fromDate&toDate&tz&limit=50&offset=` | **R** `stp.history_event`(`ILIKE … ESCAPE`;币种 `IN (…)`;日期 `created_date >= (日期 AT TIME ZONE tz)`) |
+| **清除全部** | 点击 | 清空所有条件(包括从客户页带来的「精确账户」),地址栏回到干净,重新读列表和币种。**只读本地表,不向 Integral 请求** | 同上 | **R** |
+| **更新**(按钮主体) | 点击 | 普通更新:读今天起的事件。期间整个按钮变灰;结果出现在右侧卡片 | `POST /history-events/refresh` | 见 §9.5 |
+| **更新的小箭头 ▾** | 点击 | 弹出菜单:「更新」(读今天起的事件)、「全量更新」(每个账户从头重新读全部历史,可能较久)。选一项**立即执行**;点菜单外或按 Esc 关闭。全量更新期间有「正在读取全部历史」的进行中卡片 | `POST /history-events/refresh`,全量时请求体 `{"full": true}` | 见 §9.5 |
+| 导出 CSV | 点击 | 用**已应用的条件**和所选时区下载文件 `history-events-<日期>.csv` | `GET /history-events/export?…` | **R** `stp.history_event`。最多 50 000 行,超出 422 `EXPORT_TOO_LARGE` |
+| **TZ [UTC] [AU]** | 点击 | 只在浏览器里(记在 `localStorage` 的 `stp.history-events.tz`,默认 UTC),立即生效:抽屉里的时间、说明文字里的刷新时间、日期标签「(UTC)/(AU)」随之变化,**日期筛选的「一天」也按所选时区算**,导出的 CSV 时区也跟着变。AU = `Australia/Sydney`(AEST / AEDT) | 列表和导出请求带 `tz` | 日期条件在数据库里按该时区转换 |
+| 表格行 | 点击 / 选中后回车 | 打开右侧抽屉;当前行高亮 | 无 | 无 |
+| 「上一页 / 下一页」 | 点击 | 每页 50 行,`limit=50&offset=`;改动已应用的条件、时区自动回到第 1 页 | 同列表 | `LIMIT/OFFSET` |
+| 说明文字 | — | 「N shown · Last refreshed: 2026-11-12 17:34:24 AEDT」:本页行数 + 上次**成功**同步的时间(`stp.history_event_sync_state.last_success_at`),按所选时区;放不下时缩成省略号,悬停看全文 | 随列表返回 `lastRefreshedAt` | **R** `stp.history_event_sync_state` |
+
+### 地址栏
+
+页面把「已应用的条件」同步到地址栏,所以**刷新页面还是同一个搜索**,把地址发给别人也是同一个搜索;「清除全部」会清空地址栏。
+
+| 参数 | 含义 |
+| --- | --- |
+| `cptyOrg`、`cptyLe` | 客户组织、法人实体;`exact=true` 时为**精确相等**,否则为「包含」 |
+| `externalTransactionId` | 包含,不分大小写 |
+| `provider` | 账户的 provider,精确相等 |
+| `exact` | `true`:`cptyOrg`、`cptyLe` 精确匹配 |
+| `currency` | 一个或多个币种,逗号分隔(`ETH,USD`) |
+| `fromDate`、`toDate` | `yyyy-MM-dd`,含当天,按所选时区 |
+
+页面打开时读一次地址栏;之后地址栏**跟着已应用的条件走**(`replace`,不填满「后退」)。条件改动只有点「应用」才会进地址栏。
+
+### 从客户页跳转(§7.1)
+
+客户页展开的余额表里,**每个币种代码是链接**(悬停提示「查看历史事件」)。点击跳到本页,地址形如 `/customers/history-events?provider=…&cptyOrg=…&cptyLe=…&currency=…&exact=true`,按客户的**三个定位字段精确匹配**该账户、该币种——不是「包含」,否则 `ROOROO` 会带出 `ROOROO-2`。页面右上角出现一张卡片「账户 provider / 组织 / 法人实体 · 仅显示这一个账户」,带「清除筛选」按钮;卡片消失后筛选仍有效。在客户组织或法人实体输入框里打字会退出精确模式,按「包含」搜索。没有 RooRooEx 账户的客户,币种不是链接。
+
+### 表格列 ← 列表接口字段
+
+| 列 | 字段(`HistoryEventResponse`) | 表列(`stp.history_event`) |
+| --- | --- | --- |
+| Transaction ID | `transactionId` | `transaction_id`(Integral 的事件 ID,主键) |
+| Type | `eventType`(入金 / 出金) | `event_type` |
+| Customer org | `cptyOrg` | `ledger_cpty_org` |
+| Legal entity | `cptyLe` | `ledger_cpty_account` |
+| Currency | `currency` | `currency` |
+| Amount | `amount`(Integral 的符号:出金为负;字符串,至少两位小数) | `amount` |
+| User | `user` | `integral_user` |
+| Source | `sourceStp`:`STP`(本系统发起)/ `External`(其他方式) | `source_stp` |
+
+### 详情抽屉(点击一行)
+
+标题是交易 ID(等宽),下面是 Source 标记。显示全部 14 项:Transaction ID、Type、Source、Customer org、Legal entity、Currency、Amount、**Balance(经纪商视角:客户入金让它更负,与客户页的余额符号相反)**、External transaction ID、Ticket、Notes(保留换行)、User、Created(所选时区)、Refreshed(所选时区)。没有值的显示 `–`。抽屉打开时切换时区,时间立即跟着变。
+
+### 右侧卡片(`SideNotice`)
+
+| 卡片 | 何时出现 | 样式 |
+| --- | --- | --- |
+| 「已从 Integral 读取:N 个账户 · N 条事件 · N 条新增 · N 个账户已载入全部历史 · 已刷新余额的账户 N」 | 点「更新」完成后(失败的账户每个单独一行) | 普通;有失败账户时左边框为橙色 |
+| 「更新失败」/「导出失败」+ 原因(和请求编号) | 请求出错 | 红色边框 |
+| 「正在向 Integral 检查新事件…」、「正在读取每个账户的全部历史…」 | 页面打开的检查 / 全量更新进行中 | 一直显示,没有关闭按钮,完成后消失 |
+| 「账户 … · 仅显示这一个账户」+「清除筛选」 | 从客户页跳转进来 | 普通 |
+| 页面打开的检查结果 | **只在有新事件、首次全量读取或有失败账户时**才弹出 | 同上 |
+
+行为:从右侧滑入,多张卡片在右上角纵向堆叠,不挤动页面;**3 秒内鼠标没碰、焦点不在卡片里就淡出消失**;鼠标放在卡片上或焦点在卡片内就等着,移开后重新计 3 秒;点 × 立即关闭。系统设置「减少动画」时不做滑入淡出。**没做成卡片的两处**:「截止日期早于起始日期」的红色提示(说明「应用」为什么灰着),和列表加载失败的提示(带「重试」)。
+
+### CSV 格式
+
+列顺序与页面一致、共 14 列:Transaction ID、Type、Customer org、Legal entity、Currency、Amount、Balance、External transaction ID、Ticket、Notes、User、`Created (<时区>)`、Source(`STP` / `External`)、`Refreshed (<时区>)`。UTF-8 带 BOM(Excel 能正确显示中文备注),行以 CRLF 结尾;时间用带偏移的 ISO 8601(`2026-07-20T15:51:53+10:00` 或 `…Z`);金额原样不求和;含逗号、引号、换行的单元格加引号;**自由文本(Transaction ID、组织、法人实体、External ID、Ticket、Notes、User)以 `= + - @` 或制表符 / 回车开头时前面补一个 `'`**,避免被表格当成公式(金额和时间不处理,负数仍是数字)。
+
+---
+
 ## 9. 后台自动流程(没有页面,但决定了页面上看到什么)
 
 ### 9.1 匹配引擎 `MatchEngineJob`(每 5 分钟,`0 */5 * * * *`)
@@ -702,6 +790,44 @@ NEW ──claim(FOR UPDATE SKIP LOCKED, 每批 50,租约 claimed_at)──▶ PR
 
 不写 `rooroo_call_log`(它以入金为键)。已存在的客户不更新余额,要更新用「刷新余额」。
 
+### 9.5 同步历史事件 `HistoryEventSyncService.refreshFrom`(更新按钮、页面打开、夜间任务共用)
+
+| 步骤 | 表 / 外部 | 操作 |
+| --- | --- | --- |
+| 找出要读的账户 | `customer.customer` | **R**:三项账户都有、状态不是 `CLOSED` / `DELETED` 的客户,每个账户一次(一个账户只会有一个客户) |
+| 哪些账户还没有历史 | `stp.history_event_backfill` | **R**:已经全量读过的账户 |
+| 逐个账户读(顺序执行) | Integral `GET /fxiapi/account/v1/accountEvents?providerOrg=&cptyOrg=&cptyLe=[&fromDate=]` | 只读。**不带币种**(一次返回所有币种;2026-11-12 在 UAT 验证,API 指南说必填是错的)。账户**从没读过**、或这次是「全量更新」:不带 `fromDate`,读全部历史;否则 `fromDate` = 这次要求的起始日期。每页 1000 条,最多 100 页,超出算失败。**一个账户失败只记入 `failures`,继续读下一个** |
+| 保存事件 | `stp.history_event` | **W** 按 `transaction_id` upsert:新事件插入;已有的只更新 `refreshed_at` 和 `source_stp`。`source_stp` = 事件的 `externalTransactionId` 等于某笔入金的 `provider_txn_id` 或某笔出金的 `external_transaction_id`(**只看这一个 ID**,不看事件类型、`transactionId`、`ticket`)。**不写 Integral 给的 `balance` 到余额表**(它是经纪商视角,符号相反) |
+| 标记已全量 | `stp.history_event_backfill` | **W** 与上一步**同一个事务**:全量读成功才记 `backfilled_at` 和条数;失败记 `error`(账户下次同步再读全量,但**不会**让页面打开时每次都去请求 Integral)。成功会覆盖记录;一次失败的全量**不会抹掉**之前成功的记录 |
+| 刷新余额 | Integral `cptyOrgAccountCcyBalances` → `stp.ledger_balance` | 只对**这次有新事件的账户**刷新一次(`LedgerBalanceService.refreshFor`),`source=REFRESH`。失败只计数,不让同步失败 |
+| 记录这次同步 | `stp.history_event_sync_state` | **W** 单行:尝试时间、成功时间(只有「不是所有账户都失败」才更新)、触发来源(`PAGE_OPEN` / `UPDATE_BUTTON` / `NIGHTLY`)、起始日期、账户数、事件数、新增数、失败数、第一条失败原因 |
+
+规则:
+
+- **成功** = 不是所有账户都失败(没有账户也算成功)。只有所有账户都失败,「更新」接口才返回 502 `HISTORY_REFRESH_FAILED`;否则返回 200,失败的账户列在结果里。
+- **页面打开时才更新**(`refresh-if-stale`):最近一次**成功**同步超过 60 分钟(或从没成功过),**或有账户从来没尝试过全量读取**;并且上次尝试如果失败,要过 5 分钟才再试。尝试过但失败的账户不算「在等」,所以读不了的测试客户不会让每次打开页面都去请求 Integral。「更新」按钮总是执行。
+- **同一时间只跑一次**:有人在跑时,新请求共用这一次;但新请求要的比正在跑的更多(起始日期更早,或要「全量」而正在跑的不是)时,等它结束后单独再跑一次。
+- 「全量更新」`{"full": true}`:所有账户都从头读,不管有没有读过。
+
+### 9.6 夜间补读 `HistoryEventJob`(每天 03:00 服务器时间,`0 0 3 * * *`)
+
+读**今天往前 3 天(UTC 日期)**起的事件,补上当天刷新漏掉的。和 `MatchEngineJob` 一样受 `STP_MATCH_ENGINE_ENABLED` 控制,不会并发,出错只记日志不抛出。同步记录里触发来源为 `NIGHTLY`。
+
+### 9.7 结果不明的入金 / 出金:先查 Integral 的事件 `TransferEventLookup`
+
+入金(`CreditingService`)或出金(`WithdrawalSenderService`)发出后**没收到答复**,或一次发送**开始了但没结束**(进程中断,由清理任务发现),系统先到 Integral 查这笔交易:
+
+| 步骤 | 说明 |
+| --- | --- |
+| 查询 | `accountEvents`,该账户、该币种,起始日期 = 发送那天(UTC)的**前一天**;读到的事件**全部存进** `stp.history_event`。**在数据库事务之外进行** |
+| 找 | 只按 `externalTransactionId` 找(入金 = `provider_txn_id`,出金 = `external_transaction_id`) |
+| 核对 | 找到后还要核对:入金必须是 Deposit,出金必须是 Withdraw;币种和金额一致(出金的事件金额是订单金额的**负数**)。只找到 ID 不算数 |
+| 入金:一致 | 记为 `DONE`:`rooroo_call_log` 写一行 `QUERY_DEPOSIT`;`rooroo_record` 来源 `EVENT_QUERY`,`rooroo_deposit_id` = 事件的 `transactionId`;`deposit_match` 自动 `MATCHED`;状态 PROCESSING → DONE。**不用事件里的余额**,改为刷新该账户的余额 |
+| 出金:一致 | 记为 `DONE`,`rooroo_transaction_id` = 事件 ID,不写余额(审计里 `via: EVENT_QUERY`),再刷新该账户余额 |
+| 找到但不一致 / 没找到 / 查询失败 | 入金进「待确认」(`ROOROO_DEPOSIT_FAILED`)、出金进 `NEEDS_REVIEW`,备注写明是哪一种(不一致的原因、「事件里没有这个外部交易 ID」、「事件没读成」)。**无论哪种都不重发** |
+
+清理任务(入金 `sweepStuck`、出金 `sweepStuck`)也走同一套:先选出卡住的单据(一个短事务),在事务之外查 Integral,再逐单在自己的事务里结算(入金要重新锁定确认它仍是 PROCESSING)。运维人员手动的「再发送」不变。
+
 ## 10. 写作过程中发现的问题与缺口
 
 > 这些是对照代码和数据库后发现的,**不是设计意图**。按对用户影响排序。每条都有对应位置,可直接转成工单。
@@ -744,6 +870,8 @@ NEW ──claim(FOR UPDATE SKIP LOCKED, 每批 50,租约 claimed_at)──▶ PR
 | `audit.event_log` / `chain_head`                                                  | 几乎每个写操作 + 登录 + 越权尝试         | —                                                      |
 
 `stp.rooroo_connection`、`stp.rooroo_session`:RooRooEx 连接页读写(登录测试写会话)。`stp.ledger_balance`:入账服务写(`DEPOSIT`)、客户页「刷新余额」写(`REFRESH`);客户列表读取并显示。**出金(`withdraw`)客户端已有但没有任何流程调用它,所以 `WITHDRAWAL` 来源目前不会产生**——出金流程建好后,用同一个 upsert 写入即可。
+
+`stp.history_event`:同步(§9.5)、结果不明核对(§9.7)写;「历史事件」页读(列表、币种、导出)。`stp.history_event_sync_state`:同步写;页面打开的检查和列表的「上次刷新」读。`stp.history_event_backfill`:同步写(§9.5);页面打开的检查读。`stp.rooroo_call_log` 的 `QUERY_DEPOSIT` 行和 `stp.rooroo_record` 的 `EVENT_QUERY` 来源:入金结果不明核对(§9.7)写。
 
 没有任何页面写过的表:`iam.approval_*`、`iam.ip_allowlist`、`iam.secret_registry`、`iam.sso_*`、`audit.chain_anchor`(表已就位,无接口无页面)。
 

@@ -2,6 +2,8 @@ import {
   HttpRooRooExClient,
   TotpOtpProvider,
   type AccountBalancesResult,
+  type AccountEventsQuery,
+  type AccountEventsResult,
   type CustomerOrgsResult,
   type NewExternalId,
   type RooRooExClient,
@@ -74,6 +76,16 @@ export class ConfiguredRooRooExClient implements RooRooExClient {
     const found = await this.connections.open({ requireEnabled: false });
     if (!found.ok) return { ok: false, reason: found.reason };
     return this.clientFor(found.connection).customerOrgs();
+  }
+
+  /**
+   * The deposit and withdrawal events Integral holds for one account, all pages. Read-only, so a
+   * connection that is set up is enough, switched on or not. Use it through `AccountEventsService`.
+   */
+  async accountEvents(query: AccountEventsQuery): Promise<AccountEventsResult> {
+    const found = await this.connections.open({ requireEnabled: false });
+    if (!found.ok) return { ok: false, reason: found.reason };
+    return this.clientFor(found.connection).accountEvents(query);
   }
 
   deposit(request: TransferRequest, hooks?: TransferHooks): Promise<TransferResult> {

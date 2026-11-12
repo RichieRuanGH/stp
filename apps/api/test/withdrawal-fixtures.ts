@@ -4,6 +4,8 @@ import { Test } from '@nestjs/testing';
 import {
   MockRooRooExClient,
   type AccountBalancesResult,
+  type AccountEvent,
+  type AccountEventsResult,
   type CurrencyBalance,
   type MockScenario,
   type RooRooExClient,
@@ -45,7 +47,16 @@ export class FakeRooRoo implements RooRooExClient {
   balanceCalls = 0;
   failBalances = false;
   readonly withdrawals: TransferRequest[] = [];
-  private readonly mock = new MockRooRooExClient(() => this.scenario);
+  /** What `accountEvents` answers with: the events that "exist" on Integral. */
+  events: AccountEvent[] = [];
+  private readonly mock = new MockRooRooExClient(
+    () => this.scenario,
+    () => this.events,
+  );
+
+  accountEvents(): Promise<AccountEventsResult> {
+    return this.mock.accountEvents();
+  }
 
   setBalances(ledger: { cptyOrg: string; cptyAccount: string }, balances: CurrencyBalance[]) {
     const existing = this.balances.get(ledger.cptyOrg) ?? [];

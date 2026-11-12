@@ -46,8 +46,18 @@ export class LedgerBalanceService {
     return this.running;
   }
 
-  private async run(): Promise<BalanceRefreshSummary> {
-    const ours = await listRefreshTargets(this.db);
+  /**
+   * Refreshes only the given accounts, e.g. the ones the history sync just saw new events for. The
+   * same calls as `refreshAll` (one per organisation), keeping only the named accounts. It does not
+   * share `refreshAll`'s single run: two overlapping refreshes of the same account are harmless
+   * (the newer figure wins, `as_of` guards the order).
+   */
+  refreshFor(ledgers: readonly Ledger[]): Promise<BalanceRefreshSummary> {
+    return this.run(ledgers);
+  }
+
+  private async run(targets?: readonly Ledger[]): Promise<BalanceRefreshSummary> {
+    const ours = targets ?? (await listRefreshTargets(this.db));
     // One call per (provider, organisation); the accounts we hold under it are what we keep.
     const byOrg = new Map<string, { provider: string; cptyOrg: string; accounts: Set<string> }>();
     for (const l of ours) {

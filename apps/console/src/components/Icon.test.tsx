@@ -25,7 +25,7 @@ describe('Icon', () => {
     expect(html).toContain('M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2');
   });
 
-  it('covers all 19 icon keys used by the navigation inventory', () => {
+  it('covers all 20 icon keys used by the navigation inventory', () => {
     const keys = [
       'grid',
       'down',
@@ -46,6 +46,7 @@ describe('Icon', () => {
       'scroll',
       'cog',
       'edit',
+      'clock',
     ] as const;
     for (const k of keys) {
       const { container, unmount } = render(<Icon name={k} />);
