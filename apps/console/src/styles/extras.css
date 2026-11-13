@@ -616,3 +616,47 @@ table.balances tbody tr:hover {
   font-weight: 600;
   letter-spacing: 0.04em;
 }
+
+/*
+ * The add-credential panel (ZaiCredentialForm): a line between one field and the next, so each
+ * hint reads as belonging to the field above it and not to the one below.
+ */
+.zai-form .fg {
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+/* The last field has the buttons under it, not another field. */
+.zai-form .fg:last-of-type {
+  border-bottom: 0;
+}
+.zai-form .sec {
+  padding: 4px 0 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+/*
+ * The Zai credentials list (ZaiConfigPage): it must fit the window, so a long address or name is cut
+ * with an ellipsis instead of widening the table (the whole value is the tooltip). The widths follow
+ * the window, so the three addresses together stay a fraction of it.
+ */
+.zai-list table {
+  width: 100%;
+}
+.zai-list td.zai-cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zai-list td.zai-url {
+  max-width: 13vw;
+  min-width: 90px;
+}
+.zai-list td.zai-name {
+  max-width: 12vw;
+  min-width: 80px;
+}
+.zai-list .btnrow {
+  flex-wrap: wrap;
+}

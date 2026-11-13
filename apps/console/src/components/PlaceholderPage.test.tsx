@@ -85,9 +85,9 @@ describe('PlaceholderPage', () => {
     expect(screen.getByText('预留')).toBeInTheDocument();
   });
 
-  it('renders every one of the fourteen placeholders without a missing-copy gap', () => {
+  it('renders every one of the thirteen placeholders without a missing-copy gap', () => {
     const placeholders = NAV_ITEMS.filter((i) => !i.inSprint);
-    expect(placeholders).toHaveLength(14);
+    expect(placeholders).toHaveLength(13);
     for (const item of placeholders) {
       const { unmount } = render(
         <LangProvider>

@@ -11,6 +11,7 @@
  * Webhook deliveries are checked with `verifyZaiWebhook`.
  */
 export { createZaiClient, type CreateZaiClientOptions, type ZaiClient } from './client';
+export { checkZaiStatus } from './status';
 export {
   DEFAULT_TIMEOUT_MS,
   ZAI_PRELIVE_URLS,

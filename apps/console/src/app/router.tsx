@@ -16,6 +16,7 @@ import { RolesPage } from '../pages/roles/RolesPage';
 import { RooRooConnectionPage } from '../pages/rooroo/RooRooConnectionPage';
 import { UsersPage } from '../pages/users/UsersPage';
 import { WaitingConfirmPage } from '../pages/waiting/WaitingConfirmPage';
+import { ZaiConfigPage } from '../pages/zai/ZaiConfigPage';
 import { WhitelistPage } from '../pages/whitelist/WhitelistPage';
 import { WithdrawalEntryPage } from '../pages/withdrawals/WithdrawalEntryPage';
 import { WithdrawalsPage } from '../pages/withdrawals/WithdrawalsPage';
@@ -34,6 +35,7 @@ const PAGES: Readonly<Record<string, ReactNode>> = {
   customers: <CustomersPage />,
   whitelist: <WhitelistPage />,
   'history-events': <HistoryEventsPage />,
+  'zai-config': <ZaiConfigPage />,
   rooroo: <RooRooConnectionPage />,
   'wd-manual': <WithdrawalEntryPage />,
   'wd-tx': <WithdrawalsPage />,

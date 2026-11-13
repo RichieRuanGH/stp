@@ -41,6 +41,7 @@
 | `/customers/whitelist` | WhitelistPage          | 是       | 白名单                      |
 | `/customers/history-events` | HistoryEventsPage | 是       | 历史事件(Integral 的入金/出金事件) |
 | `/admin/rooroo`        | RooRooConnectionPage   | 是       | RooRooEx 连接(仅 admin)     |
+| `/zai/config`          | ZaiConfigPage          | 是       | Zai 配置(仅 admin)          |
 | 其余 17 个导航项       | PlaceholderPage        | 是       | 只显示规划说明,无任何请求   |
 | 其它路径               | NotFoundPage           | 是       |                             |
 
@@ -572,6 +573,92 @@ Integral 返回的外部交易号 = 入金自己的交易号(`provider_txn_id`),
 
 ---
 
+## 8H. Zai 配置 `/zai/config`
+
+权限:`CHANNEL_MANAGE`(读和写都需要;内置只有 ADMIN)。导航:Zai 管理 → Zai 配置(仅 admin 可见)。没有权限的人打开只看到一句提示。
+
+这一页维护**系统调用 Zai API 所用的凭证**。凭证是一个**列表**:只添加,不替换;同一时间**只能启用一条**,用「启用」按钮切换。凭证存在数据库 `stp.zai_credential`,三项认证凭证(Client ID、Client Secret、Scope)**加密保存**,保存后**任何时候都不再显示**。做法与 RooRooEx 连接页相同(`SECRET_BOX_KEY` 做 AES-256-GCM)。**地址的默认值绑在「环境」选项上**:选 Pre-live 或 Production,抽屉里自动填入该环境的 Token Endpoint、核心 API、平台 API;地址不同可以直接改,**改过的地址切换环境时不会被覆盖**。服务端和数据库不预设任何地址,存的永远是提交时的明确值。
+
+### 要提供的信息(添加时)
+
+| 字段 | 说明 | 存储 |
+| --- | --- | --- |
+| 名称 | 列表里区分各条凭证,不分大小写唯一 | 明文 |
+| 环境 | `Pre-live` / `Production`。在页面上选它会**自动填入该环境的三个默认地址**(见下),但存进库的只是这个标记加你提交的地址,服务端不据它推导任何地址 | 明文 |
+| Token Endpoint | 用凭证换令牌的地址,https、末尾不带斜杠。**默认值随环境**(见下) | 明文 |
+| 核心 API 地址 | 用户、钱包账户、item、交易的接口,https、末尾不带斜杠。**默认值随环境** | 明文 |
+| 平台 API 地址 | 虚拟账户、PayID、webhook 的接口,https、末尾不带斜杠。**默认值随环境** | 明文 |
+| Client ID、Client Secret、Scope | Zai 的认证凭证 | **加密**(`v1:` 密文)。Client Secret 原样保存;Client ID 和 Scope 会去掉首尾空格 |
+| 立即启用 | 勾选则加入后马上启用,并停用当前使用的那条;默认不勾 | — |
+
+> 两个 API 地址不在最初列出的字段里,是后加的:客户端调用 Zai 必须知道核心 API 和平台 API 在哪。现在它们和 Token Endpoint 一样有随环境的默认值,不用手填,地址不同时再改。
+
+### 控件
+
+| 控件 | 操作 | 请求 | 数据库 |
+| --- | --- | --- | --- |
+| 页面打开 | 加载 | `GET /zai/credentials` | **R** `stp.zai_credential`;当前使用的是哪条 |
+| 黄框(无 `SECRET_BOX_KEY`) | — | 来自上面的答复 | 无法添加凭证 |
+| 状态框 | — | 来自上面的答复 | 只有两种,都很短:**有启用的凭证**:「当前使用:名称(环境)」;**没有可用的凭证**:「未有有效凭证开启,请确认检查。」(一条都没启用,或启用的那条无法解密时,下面再用小字写原因)。**不会**回退到服务器环境变量(`STP_ZAI_*` 不再被应用读取) |
+| 表格 | — | — | 当前使用的排最前,其余新的在前。列:名称、环境(Production 橙色)、Token Endpoint、核心 API、平台 API、状态(当前使用 + 启用时间)、添加(时间 + 添加人)、操作(测试连接 / 启用 / 删除)。**表格宽度不超过窗口**:名称和三个地址过长时用「…」截断(宽度随窗口,地址各约占窗口宽度的 13%),完整内容在鼠标悬停的提示里,不再需要横向滚动条 |
+| 「添加凭证」 | 点击 | 打开右侧抽屉 | 无 |
+| 抽屉里的「显示我输入的内容」 | 点击 | — | 只切换 Client Secret 输入框是否可见 |
+| 抽屉里的「添加凭证」 | 提交 | `POST /zai/credentials` | 见下 |
+| 「测试连接」(每行) | 点击 | `POST /zai/credentials/:id/test` | 用**这条**凭证测试到 Zai 的连接,**不论它是否在使用**,不动任何数据。两项检查,分别显示:① **Zai 服务**:`GET <Token Endpoint 的域名>/status`(认证服务主机上的健康检查,不需要令牌,要求返回 `{"status":"healthy"}`);② **凭证**:向 Token Endpoint 取一次令牌,证明 Client ID、Secret、Scope 可用。如果服务根本连不上,② 跳过(不去等第二个超时)。审计 `ZAI_CALLED`。答复没有令牌。结果出现在右侧卡片,两行各写「正常」或原因 |
+| 「启用」(每行,没在使用的才有) | 点击,再确认一次 | `POST /zai/credentials/:id/enable` | 见下 |
+| 表格行 | 点击 / 选中后回车 | 打开右侧**详情抽屉,只读,没有任何操作按钮**;显示这条凭证的全部信息:名称、环境、状态(当前使用或否,启用时间和启用人)、Token Endpoint、核心 API、平台 API(完整,不截断)、「Client ID、Client Secret、Scope:已加密保存,任何地方都不会显示」、添加时间和添加人、凭证 ID。抽屉打开期间这条凭证被删除,抽屉随之关闭。行里的按钮(测试连接 / 启用 / 删除)只做自己的事,不会打开抽屉 | 无 | 无 |
+| **「删除」**(每行) | 点击,再确认一次 | `DELETE /zai/credentials/:id` | 见「删除写哪些表」。当前使用的那条也能删,确认框里会写明:删除后在启用另一条之前无法连接 Zai |
+
+### 三个地址分别是什么,该填哪个
+
+添加凭证的抽屉里,**选环境就自动填入下表该环境的三个默认地址**(每个地址字段下面的说明也随环境变化,写出默认值和依据);如果你已经改过某个地址(或清空了),切换环境时只替换仍然是上一个环境默认值的那些字段,**你改过的保持不变**。依据是 Zai 的开发者文档(2026-11-13 查阅):
+
+| 字段 | 作用 | Pre-live 填 | Production 填 | 依据 |
+| --- | --- | --- | --- | --- |
+| Token Endpoint(认证服务) | 发令牌:用 Client ID、Secret、Scope 换 access token。这台主机上的 `GET /status` 是健康检查,「测试连接」用它 | `https://au-0000.sandbox.auth.assemblypay.com/tokens` | `https://au-0000.auth.assemblypay.com/tokens` | Zai 的 Token 文档列出两台认证服务器;`/tokens` 路径文档只给了 Pre-live 的,**Production 的路径是按它推出来的**,界面上提示在 Zai Dashboard 确认 |
+| 核心 API | 用户、钱包账户、item、交易、银行账户、直接扣款授权、手续费、BPAY 详情等传统业务接口 | `https://test.api.promisepay.com` | `https://secure.api.promisepay.com` | Zai 的 Environments 文档,两个地址都是官方明确写的 |
+| 平台 API | 较新的接口:虚拟账户、PayID、补充数据(付款方信息)、Webhooks 管理(`/webhooks`、`/webhooks/secret_key`) | `https://sandbox.au-0000.api.assemblypay.com` | `https://au-0000.api.assemblypay.com` | Pre-live 已实际调用确认;**Production 的不在 Zai 的 Environments 页面**,来自公开的 API 目录,界面上提示使用前向 Zai 确认 |
+
+三台用同一个令牌:先到认证服务主机换令牌,再带着它调核心 API 或平台 API。Pre-live 和 Production 的凭证与数据完全独立,所以一条凭证只配一个环境的地址。
+
+### 添加写哪些表(一个事务)
+
+| # | 表 | 操作 | 内容 |
+| --- | --- | --- | --- |
+| 1 | `stp.zai_credential` | **W** | 插入一行,`enabled = false`。三项凭证用 `SECRET_BOX_KEY` 加密后写入 `client_id_enc` / `client_secret_enc` / `scope_enc`(CHECK 保证是 `v1:` 密文形状,明文写不进去) |
+| 2 | `audit.event_log` | **W** | `RECORD_CREATED`(只含名称、环境、三个地址、`credentialsSet: true`)+ `SECRET_ROTATED`(`detail` 只写改了哪三项) |
+| 3 | (勾了「立即启用」) | **W** | 同「启用」的第 1、2 步 |
+
+失败:无 `SECRET_BOX_KEY` → 503 `SECRET_KEY_NOT_CONFIGURED`;名称重复(不分大小写)→ 409 `DUPLICATE_ZAI_CREDENTIAL_NAME`;地址不是 https 或末尾带斜杠、环境不是两个值之一、缺字段、多余字段 → 400。失败时抽屉保持打开,输入的内容还在。
+
+### 启用写哪些表(一个事务)
+
+| # | 表 | 操作 | 内容 |
+| --- | --- | --- | --- |
+| 1 | `stp.zai_credential` | **R**(`FOR UPDATE`,锁住全部行) | 两个人同时切换时排队;找不到 → 404 `ZAI_CREDENTIAL_NOT_FOUND`;已经是启用的 → 什么也不做(也不写审计) |
+| 2 | `stp.zai_credential` | **W** | 先把正在使用的那条 `enabled = false`,再把这条 `enabled = true`,写 `enabled_at`、`enabled_by`。部分唯一索引 `ux_zai_credential_one_enabled` 保证数据库层面也最多一条 |
+| 3 | `audit.event_log` | **W** | `ZAI_CREDENTIAL_ENABLED`:`detail` 是这条的名称、环境,以及被换下的那条(`replaced`);不含任何凭证 |
+
+**下一次 Zai 调用就用新凭证**,无需重启:`ZaiClientSource` 每次调用都查「现在启用的是哪条」,只有启用的变了才重新建客户端。**没有启用的凭证时没有客户端,Zai 无法连接**——不再回退到环境变量。
+
+### 删除写哪些表(一个事务)
+
+| # | 表 | 操作 | 内容 |
+| --- | --- | --- | --- |
+| 1 | `stp.zai_credential` | **R**(`FOR UPDATE`) + **W**(`DELETE`) | 锁住这一行再删除;不存在 → 404 `ZAI_CREDENTIAL_NOT_FOUND`;两个人同时删同一条:一个成功、另一个 404 |
+| 2 | `audit.event_log` | **W** | `RECORD_DELETED`:`before_data` 是被删凭证的名称、环境、三个地址和 `credentialsSet: true`,`detail.wasInUse` 说明它是否是当前使用的那条;**不含任何凭证**。删除没有审计事件时,延迟触发器会让整笔回滚 |
+
+答复:删除之后的整个列表。删除当前使用的那条后,状态框显示「未有有效凭证开启,请确认检查」,`ZaiClientSource` 没有客户端,Zai 无法连接。
+
+### 凭证写入之后
+
+- **不能修改,只能删除**:凭证读不回来,所以没法编辑;**写错就删除后重新添加**。数据库触发器拒绝改动除启用标记以外的任何列,也拒绝清空(TRUNCATE);删除必须有审计事件(见下)。删除后同名可以再次使用。
+- 接口永远不返回 Client ID、Client Secret 和 Scope,连掩码都没有;审计里也没有。
+- 这页只管**调用 Zai 的凭证**,应用**只**使用这里启用的那条。**webhook 签名密钥不在这里**,仍然来自环境变量 `STP_ZAI_WEBHOOK_SECRET`,页面不显示它的状态。
+- 页面上的提示(添加成功、已切换、测试通过或失败、操作出错)是右侧滑入、约 3 秒淡出的卡片;状态框和无密钥的黄框是一直显示的状态,不会消失。
+
+---
+
 ## 8B. 用户 `/admin/users`
 
 权限:`USER_MANAGE`(导航里仅管理员可见)。
@@ -868,6 +955,8 @@ NEW ──claim(FOR UPDATE SKIP LOCKED, 每批 50,租约 claimed_at)──▶ PR
 | `iam.local_credential`                                                            | 登录(失败计数)                           | 登录                                                   |
 | `iam.user_account` / `role` / `user_role` / `role_permission` / `security_policy` | —                                        | 登录;入金列表(取录入人姓名)                            |
 | `audit.event_log` / `chain_head`                                                  | 几乎每个写操作 + 登录 + 越权尝试         | —                                                      |
+
+`stp.zai_credential`:Zai 配置页读写(添加、启用),`ZaiClientSource` 读(每次调用 Zai 前取启用的那条)。
 
 `stp.rooroo_connection`、`stp.rooroo_session`:RooRooEx 连接页读写(登录测试写会话)。`stp.ledger_balance`:入账服务写(`DEPOSIT`)、客户页「刷新余额」写(`REFRESH`);客户列表读取并显示。**出金(`withdraw`)客户端已有但没有任何流程调用它,所以 `WITHDRAWAL` 来源目前不会产生**——出金流程建好后,用同一个 upsert 写入即可。
 

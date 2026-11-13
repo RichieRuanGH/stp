@@ -6,8 +6,9 @@ import { ZaiConnectionCheckResponse, ZaiConnectionStatusResponse } from './zai-c
 import { ZaiConnectionService } from './zai-connection.service';
 
 /**
- * The Zai connection, for the console's Zai configuration page. Read-only: the credentials come
- * from the server's environment and are never shown or changed here.
+ * The Zai connection in use, for the console's Zai configuration page. Read-only: which credentials
+ * are in use, the addresses, whether a webhook key is set, and a token check with them. The
+ * credentials themselves are managed in `ZaiCredentialsController` and never shown.
  */
 @ApiTags('Zai connection')
 @Controller('api/v1/zai/connection')
@@ -21,8 +22,9 @@ export class ZaiConnectionController {
     operationId: 'getZaiConnection',
     summary: 'Read the Zai connection',
     description:
-      'Requires `CHANNEL_MANAGE`. Whether credentials are configured and which Zai addresses are ' +
-      'used. Credentials and the webhook key are never returned; only whether the key is set.',
+      'Requires `CHANNEL_MANAGE`. Whether a credential is in use (the one switched on in the ' +
+      'list; with none, Zai cannot be connected) and which Zai addresses are used. Credentials ' +
+      'and the webhook key are never returned; only whether the key is set.',
   })
   @ApiOkResponse({ type: ZaiConnectionStatusResponse })
   @ApiErrors({ ...SIGNED_IN_ERRORS })
@@ -36,7 +38,7 @@ export class ZaiConnectionController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     operationId: 'checkZaiConnection',
-    summary: 'Fetch a token from Zai with the configured credentials',
+    summary: 'Fetch a token from Zai with the credentials in use',
     description:
       "Requires `CHANNEL_MANAGE`. Really calls Zai's token endpoint, so it proves the client id, " +
       'secret and scope. Always 200: a refusal is `ok: false` with a reason, and the token is ' +

@@ -373,6 +373,10 @@ dbmate，`db/migrations/`，**已应用的迁移文件永不修改**，任何变
 23. `20261112000023_event_query_source.sql` —— `dict_rooroo_source` 新增 `EVENT_QUERY`，并重建 `stp.check_match()` 认可「`EVENT_QUERY` 记录必须指向 `QUERY_DEPOSIT` 调用」。入金答复丢失后，在 Integral 的事件里找到并核对一致，可以以 `AUTO` 方式结案。
 24. `20261112000024_history_event_backfill.sql` —— `stp.history_event_backfill`：每个账户是否已读过全部历史（全有或全无，失败留 `error`）。
 
+25. `20261113000025_zai_credential.sql` —— `stp.zai_credential`：Zai API 凭证的列表。三项认证凭证（client id、client secret、scope）AES-256-GCM 加密，做法同 `stp.rooroo_connection`；地址由页面按所选环境预填默认值（可改），接口要求明确传入，`environment`（`PRODUCTION` / `PRELIVE`）只是标记；部分唯一索引保证同一时间最多一条启用；写入后除启用标记外不可改（迁移 26 起可以删除）。新增审计事件类型 `ZAI_CREDENTIAL_ENABLED`、`ZAI_CALLED`。
+
+26. `20261113000026_zai_credential_deletable.sql` —— 允许删除 `stp.zai_credential`：去掉 `no_delete` 触发器，审计触发器改为也覆盖 DELETE。写入后不可修改的保护（`trg_zai_credential_guard`）不变，所以更正凭证的方式是删除后重新添加。
+
 ### 4.7 必须知道的数据库级不变式
 
 写代码时这些规则不需要你在应用层重复实现——但违反它们时你会在 COMMIT 收到报错：
@@ -658,6 +662,13 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 - `HistoryEventsController`（权限都是 `CUSTOMER_VIEW`）：列表、币种、导出 CSV、`refresh`（可带 `{full: true}`）、`refresh-if-stale`。筛选：`cptyOrg` / `cptyLe` / `externalTransactionId` 包含（不分大小写，`%`、`_` 当普通字符），`provider` 精确，`exact=true` 让组织和法人实体精确，`currency` 逗号分隔多个，`fromDate` / `toDate` 按 `tz`（`UTC` 或 `Australia/Sydney`）的整天。CSV：UTF-8 带 BOM、带偏移的 ISO 时间、自由文本以 `= + - @` 开头加 `'`，最多 50 000 行。
 - `TransferEventLookup`（在单独的 `EventLookupModule` 里，因为 `HistoryEventsModule` 要导入 `StpModule` 刷余额，而 `StpModule` 又要用它，放一起会循环导入）：入金/出金答复丢失或一次发送没结束时，先在 Integral 的事件里按外部交易 ID 找，核对类型、币种、金额。一致就结案为 `DONE`；其他情况交给人，**从不重发**。见 §9.7。入金侧的清理 `sweepStuck` 被拆成「选出来 → 事务之外查 Integral → 逐单结算」，因为不能在数据库事务里调用 Integral。
 
+### 5.13 `modules/zai/` —— Zai API 凭证与客户端
+
+- `ZaiCredentialService`：凭证列表的读写。添加时用 `SECRET_BOX_KEY` 加密三项凭证（`common/crypto/secret-box.ts`，和 RooRooEx 同一套），在一个事务里插入 + 审计（`RECORD_CREATED`、`SECRET_ROTATED`，均不含凭证）；启用时锁住全部行，先停用当前的、再启用这条，审计 `ZAI_CREDENTIAL_ENABLED`；`test` 用某条凭证现取一次令牌，审计 `ZAI_CALLED`。只有 `open*()` 会解密，返回给调用者的东西都不含凭证。
+- `ZaiClientSource`：**任何要调用 Zai 的代码都向它要客户端，不自己建**。`current()` 每次查「现在启用的是哪条」：只用数据库里启用的那条凭证；没有启用的就没有客户端，Zai 无法连接，**不会回退到环境变量 `STP_ZAI_*`**（应用不再读取它们；联调脚本 `zai:prelive-setup` 仍直接读环境变量，与应用无关）。只有启用的凭证变了才重建客户端，所以切换后**下一次调用就生效**，不用重启。（取代了原来启动时一次性建好的 `ZAI_CLIENT`。）
+- `ZaiConnectionService` / `ZaiConnectionController`：只读地报告当前使用的连接（来源、名称、环境、地址、webhook 密钥是否设置）和令牌检查。
+- webhook 签名密钥**不在这里**，仍然来自环境变量（设计文档第二批才会入库）。
+
 ---
 
 ## 6. HTTP API 清单
@@ -696,6 +707,12 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 | POST | `/api/v1/withdrawals/manual` | `WITHDRAWAL_ENTRY` | 录入出金；头 `Idempotency-Key`、`X-Entry-Session`；需审批时 202 |
 | GET | `/api/v1/withdrawals`、`/api/v1/withdrawals/:id` | 登录即可 | 列表（状态/客户/搜索）与详情（历史、调用摘要，不含请求响应体） |
 | POST | `/api/v1/withdrawals/:id/resolve` | `WITHDRAWAL_RESOLVE`| 对 `NEEDS_REVIEW` 结案：`DEBITED` / `NOT_DEBITED` |
+| GET | `/api/v1/zai/credentials` | `CHANNEL_MANAGE` | Zai 凭证列表（当前使用的在前）和「当前用的是哪来的凭证」；从不返回 client id / secret / scope |
+| POST | `/api/v1/zai/credentials` | `CHANNEL_MANAGE` | 添加一条凭证（加密保存，默认不启用；`enable: true` 则同时启用）。409 `DUPLICATE_ZAI_CREDENTIAL_NAME`、503 `SECRET_KEY_NOT_CONFIGURED` |
+| DELETE | `/api/v1/zai/credentials/:id` | `CHANNEL_MANAGE` | 删除一条凭证（含当前使用的那条；之后 Zai 无法连接，直到启用另一条）。凭证不能修改，这是更正的方式：删除后重新添加。审计 `RECORD_DELETED`，不含凭证；不存在 404 |
+| POST | `/api/v1/zai/credentials/:id/enable` | `CHANNEL_MANAGE` | 启用这条，原来启用的同一事务里停用；已启用则什么也不做；404 `ZAI_CREDENTIAL_NOT_FOUND` |
+| POST | `/api/v1/zai/credentials/:id/test` | `CHANNEL_MANAGE` | 测试到 Zai 的连接，不论是否在使用：①`GET <Token Endpoint 域名>/status`（认证服务主机的健康检查，不需要令牌）；②用这条凭证取一次令牌。服务连不上则跳过②。总是 200，`service` / `credentials` 各带 `ok`、`ran`、`reason`，不返回令牌；审计 `ZAI_CALLED` |
+| GET / POST | `/api/v1/zai/connection`、`/zai/connection/check` | `CHANNEL_MANAGE` | 当前使用的 Zai 连接（来源、名称、环境、地址、webhook 密钥是否设置）和一次令牌检查 |
 | GET | `/api/v1/history-events` | `CUSTOMER_VIEW` | 历史事件列表（读本地表）。参数 `cptyOrg, cptyLe, externalTransactionId, provider, exact, currency(逗号分隔), fromDate, toDate, tz, limit(≤100), offset`；返回 `{ events, total, lastRefreshedAt }` |
 | GET | `/api/v1/history-events/currencies` | `CUSTOMER_VIEW` | 表里出现过的币种（去重、排序） |
 | GET | `/api/v1/history-events/export` | `CUSTOMER_VIEW` | 同样的筛选导出 CSV，最多 50 000 行（422 `EXPORT_TOO_LARGE`） |
@@ -769,6 +786,7 @@ HTTP 面：手工录入 + 列表 / 待确认 / 计数 + 两个 Waiting Confirm �
 | `rooroo/RooRooConnectionPage`                                                                           | RooRooEx 连接设置（管理员，`CHANNEL_MANAGE`）：地址、登录组织、用户名、密码和验证器密钥（加密保存，只在输入或修改时可见）、启用开关                                                                                             |
 | `whitelist/WhitelistPage` + `WhitelistForm`                                                             | 白名单列表与表单（法币：机构号+账号；加密：网络+地址+memo；编辑时账号文本冻结）                                                                                                                                                 |
 | `withdrawals/WithdrawalEntryPage`（+ `CustomerPicker`、`use-entry-session.ts`、`withdrawal-schema.ts`） | 出金手工录入：选客户即加锁并读实时余额（可用 / 占用 / 可提），金额超出可提金额时保存按钮不可用，保存前有确认框；被别人录入的客户灰显，可确认后「解除锁定并录入」                                                                |
+| `zai/ZaiConfigPage` + `ZaiCredentialForm` | Zai 配置（Zai 管理 → Zai 配置，仅 admin / `CHANNEL_MANAGE`）：凭证列表（当前使用的在前），「添加凭证」抽屉（名称、环境选项、Token Endpoint、核心 API / 平台 API 地址、Client ID / Secret / Scope，可选「立即启用」），每行「测试」和「启用」（再确认一次）；状态框显示当前使用哪条（或环境变量、或没有）和 webhook 密钥是否设置；提示用右侧卡片。详见 `CONSOLE_CONTROLS_API_DB.md` §8H |
 | `history-events/HistoryEventsPage` | 历史事件（客户 → 历史事件，时钟图标）：两行搜索区（客户组织、法人实体、External transaction ID、币种多选；起止日期；应用 / 清除全部），搜索条件**点「应用」或回车才生效**并同步到地址栏；右上角「更新 ▾」拆分按钮（更新 / 全量更新）、导出 CSV、带边框的 TZ 开关（UTC / AU）；8 列表格，点行开右侧抽屉看全部 14 项；所有提示是右侧滑入、约 3 秒淡出的卡片。从客户页余额的币种链接跳转时按账户精确筛选。通用组件：`MultiSelect`、`SplitButton`、`SideNotice` / `SideNoticeStack`；`lib/format-time.ts`。详见 `CONSOLE_CONTROLS_API_DB.md` §8G |
 | `withdrawals/WithdrawalsPage` + `WithdrawalDetail` + `ResolveWithdrawalForm`                            | 出金交易列表、抽屉详情（历史、RooRooEx 调用）；`NEEDS_REVIEW` 的单据可由持有 `WITHDRAWAL_RESOLVE` 的人结案                                                                                                                      |
 

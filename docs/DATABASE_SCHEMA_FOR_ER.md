@@ -564,6 +564,33 @@ Integral 会话令牌(auth token)的**加密缓存**,只有一行。登录 Integ
 
 _字典表(`stp`):`dict_call_result`、`dict_call_type`、`dict_channel_status`、`dict_customer_match_method`、`dict_customer_match_result`、`dict_match_method`、`dict_match_status`、`dict_rail`、`dict_rooroo_source`、`dict_txn_status`、`dict_wc_reason`。结构与取值见 §5。_
 
+#### `stp.zai_credential`
+
+Zai API 凭证的**列表**(Zai 配置页维护):只添加不替换,同一时间**只有一条启用**。做法与 `stp.rooroo_connection` 相同:三项认证凭证用 AES-256-GCM(`v1:<nonce>:<tag>:<data>`)加密,数据库不见明文也没有密钥,CHECK 只检查形状。迁移 `20261113000025`。
+
+| 列                  | 类型        | 可空 | 键 / 外键                                         |
+| ------------------- | ----------- | ---- | ------------------------------------------------- |
+| `credential_id`     | uuid        |      | PK(应用生成的 UUIDv7)                            |
+| `name`              | text        |      | 不分大小写唯一(`ux_zai_credential_name`)         |
+| `environment`       | text        |      | `PRODUCTION` / `PRELIVE`(CHECK)。**只是标记**,不推导任何地址 |
+| `token_url`         | text        |      | `https://…` 末尾无斜杠(CHECK)                    |
+| `core_api_url`      | text        |      | 同上                                              |
+| `platform_api_url`  | text        |      | 同上                                              |
+| `client_id_enc`     | text        |      | **密文**(`v1:…` 形状,CHECK)                      |
+| `client_secret_enc` | text        |      | **密文**                                          |
+| `scope_enc`         | text        |      | **密文**                                          |
+| `enabled`           | boolean     |      | 默认 false                                        |
+| `enabled_at`        | timestamptz | ✓    | 最近一次被启用的时间                              |
+| `enabled_by`        | uuid        | ✓    | FK→iam.user_account.user_id                       |
+| `created_at`        | timestamptz |      |                                                   |
+| `created_by`        | uuid        |      | FK→iam.user_account.user_id                       |
+| `updated_at`        | timestamptz |      |                                                   |
+
+- **同一时间最多一条启用**:部分唯一索引 `ux_zai_credential_one_enabled ON ((true)) WHERE enabled`(常量表达式让所有启用的行互相冲突)。`ck_zai_credential_enabled`:`enabled_at` 与 `enabled_by` 同有同无,启用的必有 `enabled_at`。
+- **写入后不可改**:触发器 `trg_zai_credential_guard` 拒绝改动除 `enabled`、`enabled_at`、`enabled_by`、`updated_at` 以外的任何列(要更正就**删除后重新添加**);`trg_zai_credential_no_truncate` 拒绝清空。**可以删除**(迁移 `20261113000026` 去掉了原来的 `no_delete` 触发器)。
+- **每次改动都必须有审计事件**:延迟触发器 `trg_audit_zai_credential`(`audit.require_event()`),覆盖 INSERT、UPDATE 和 DELETE(删除用 `RECORD_DELETED`)。新增审计事件类型 `ZAI_CREDENTIAL_ENABLED`(`DATA_CHANGE`,只能由人触发)和 `ZAI_CALLED`(`SYSTEM`,连接测试:`/status` 健康检查加一次令牌请求)。
+- 没有指向其他业务表的外键;没有任何表引用它。
+
 ### 3.3 customer —— 客户与白名单
 
 #### `customer.change_log`

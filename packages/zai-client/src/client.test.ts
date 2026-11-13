@@ -203,3 +203,52 @@ describe('resources', () => {
     });
   });
 });
+
+describe('checkStatus', () => {
+  const AUTH_ORIGIN = new URL(CONFIG.authUrl).origin;
+
+  const clientWith = (fetch: (url: string, init: RequestInit) => Promise<Response>) =>
+    createZaiClient(CONFIG, { fetch });
+
+  it('asks the auth host, not the API hosts, and sends no token', async () => {
+    const seen: { url: string; auth: string | null }[] = [];
+    const z = clientWith(async (url, init) => {
+      seen.push({ url, auth: new Headers(init.headers).get('authorization') });
+      return Response.json({ status: 'healthy' });
+    });
+    await expect(z.checkStatus()).resolves.toBeUndefined();
+    expect(seen).toEqual([{ url: `${AUTH_ORIGIN}/status`, auth: null }]);
+  });
+
+  it('rejects with the status when Zai answers an error', async () => {
+    const z = clientWith(async () => Response.json({ errors: 'down' }, { status: 503 }));
+    await expect(z.checkStatus()).rejects.toMatchObject({ name: 'ZaiApiError', status: 503 });
+  });
+
+  it('rejects when a 2xx answer does not say healthy', async () => {
+    for (const body of [{ status: 'degraded' }, {}, null]) {
+      const z = clientWith(async () => Response.json(body));
+      await expect(z.checkStatus()).rejects.toMatchObject({ name: 'ZaiApiError' });
+    }
+  });
+
+  it('rejects with a network error when nothing answers', async () => {
+    const z = clientWith(async () => {
+      throw new Error('socket hang up');
+    });
+    await expect(z.checkStatus()).rejects.toMatchObject({
+      name: 'ZaiNetworkError',
+      timedOut: false,
+    });
+  });
+
+  it('never asks for a token', async () => {
+    let tokenRequests = 0;
+    const z = clientWith(async (url) => {
+      if (url === CONFIG.authUrl) tokenRequests += 1;
+      return Response.json({ status: 'healthy' });
+    });
+    await z.checkStatus();
+    expect(tokenRequests).toBe(0);
+  });
+});

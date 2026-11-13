@@ -825,6 +825,24 @@ export interface StpWithdrawalTransaction {
   withdrawal_id: string;
 }
 
+export interface StpZaiCredential {
+  client_id_enc: string;
+  client_secret_enc: string;
+  core_api_url: string;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  credential_id: string;
+  enabled: Generated<boolean>;
+  enabled_at: Timestamp | null;
+  enabled_by: string | null;
+  environment: string;
+  name: string;
+  platform_api_url: string;
+  scope_enc: string;
+  token_url: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface DB {
   "audit.chain_anchor": AuditChainAnchor;
   "audit.chain_head": AuditChainHead;
@@ -898,4 +916,5 @@ export interface DB {
   "stp.withdrawal_rooroo_call": StpWithdrawalRoorooCall;
   "stp.withdrawal_status_history": StpWithdrawalStatusHistory;
   "stp.withdrawal_transaction": StpWithdrawalTransaction;
+  "stp.zai_credential": StpZaiCredential;
 }

@@ -330,7 +330,7 @@
     },
     "/api/v1/zai/connection": {
       "get": {
-        "description": "Requires `CHANNEL_MANAGE`. Whether credentials are configured and which Zai addresses are used. Credentials and the webhook key are never returned; only whether the key is set.",
+        "description": "Requires `CHANNEL_MANAGE`. Whether a credential is in use (the one switched on in the list; with none, Zai cannot be connected) and which Zai addresses are used. Credentials and the webhook key are never returned; only whether the key is set.",
         "operationId": "getZaiConnection",
         "parameters": [],
         "responses": {
@@ -419,9 +419,390 @@
             }
           }
         },
-        "summary": "Fetch a token from Zai with the configured credentials",
+        "summary": "Fetch a token from Zai with the credentials in use",
         "tags": [
           "Zai connection"
+        ]
+      }
+    },
+    "/api/v1/zai/credentials": {
+      "get": {
+        "description": "Requires `CHANNEL_MANAGE`. The one in use first, then newest first, and where the system gets its Zai credentials from right now. The client id, secret and scope are never returned, not even masked.",
+        "operationId": "listZaiCredentials",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZaiCredentialListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`NOT_SIGNED_IN`: no session, or it has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "List the Zai credentials",
+        "tags": [
+          "Zai credentials"
+        ]
+      },
+      "post": {
+        "description": "Requires `CHANNEL_MANAGE`. Adds to the list; nothing is replaced. The client id, secret and scope are sealed (AES-256-GCM) before storage and never returned. The addresses are the ones typed in; `environment` is only a label. It is switched off unless `enable` is true, which also switches off the one in use. Audited (`RECORD_CREATED`, `SECRET_ROTATED`, and `ZAI_CREDENTIAL_ENABLED` when enabled), in the same transaction.",
+        "operationId": "addZaiCredential",
+        "parameters": [
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "Second CSRF lock. Any value; the console sends `XMLHttpRequest`.",
+            "schema": {
+              "type": "string",
+              "example": "XMLHttpRequest"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddZaiCredentialDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZaiCredentialResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`NOT_SIGNED_IN`: no session, or it has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`DUPLICATE_ZAI_CREDENTIAL_NAME`: the name is already used (ignoring case).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`SECRET_KEY_NOT_CONFIGURED`: the server has no `SECRET_BOX_KEY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Add a Zai credential",
+        "tags": [
+          "Zai credentials"
+        ]
+      }
+    },
+    "/api/v1/zai/credentials/{id}/enable": {
+      "post": {
+        "description": "Requires `CHANNEL_MANAGE`. Makes it the one the system uses; the one that was in use is switched off in the same transaction, so exactly one is on. Takes effect on the next Zai call. Switching on the one already in use changes nothing. Audited (`ZAI_CREDENTIAL_ENABLED`).",
+        "operationId": "enableZaiCredential",
+        "parameters": [
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "Second CSRF lock. Any value; the console sends `XMLHttpRequest`.",
+            "schema": {
+              "type": "string",
+              "example": "XMLHttpRequest"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZaiCredentialListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`NOT_SIGNED_IN`: no session, or it has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ZAI_CREDENTIAL_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Use this Zai credential",
+        "tags": [
+          "Zai credentials"
+        ]
+      }
+    },
+    "/api/v1/zai/credentials/{id}": {
+      "delete": {
+        "description": "Requires `CHANNEL_MANAGE`. Removes the credential for good. A stored credential cannot be edited, so this is how a wrong one is corrected: delete it and add it again. It may be the one in use; the system then has no credential and Zai cannot be connected until another is switched on. Answers with the whole list. Audited (`RECORD_DELETED`, with what was deleted and whether it was in use, never a secret).",
+        "operationId": "deleteZaiCredential",
+        "parameters": [
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "Second CSRF lock. Any value; the console sends `XMLHttpRequest`.",
+            "schema": {
+              "type": "string",
+              "example": "XMLHttpRequest"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZaiCredentialListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`NOT_SIGNED_IN`: no session, or it has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ZAI_CREDENTIAL_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delete a Zai credential",
+        "tags": [
+          "Zai credentials"
+        ]
+      }
+    },
+    "/api/v1/zai/credentials/{id}/test": {
+      "post": {
+        "description": "Requires `CHANNEL_MANAGE`. Two checks, whether or not the credential is the one in use: Zai's health check (`GET /status` on the authentication host, the origin of the token endpoint; no credential needed) and a token request (proves the client id, secret and scope). `service` and `credentials` report each; if the service cannot be reached the token request is skipped (`ran: false`). Moves nothing. Always 200: a failure is `ok: false` with a reason, and the token is never returned. Audited (`ZAI_CALLED`).",
+        "operationId": "testZaiCredential",
+        "parameters": [
+          {
+            "name": "X-Requested-With",
+            "in": "header",
+            "required": true,
+            "description": "Second CSRF lock. Any value; the console sends `XMLHttpRequest`.",
+            "schema": {
+              "type": "string",
+              "example": "XMLHttpRequest"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZaiCredentialCheckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`NOT_SIGNED_IN`: no session, or it has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a write.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ZAI_CREDENTIAL_NOT_FOUND`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Test the connection to Zai with this credential",
+        "tags": [
+          "Zai credentials"
         ]
       }
     },
@@ -6875,6 +7256,79 @@
         "properties": {}
       },
       "ZaiConnectionCheckResponse": {
+        "type": "object",
+        "properties": {}
+      },
+      "ZaiCredentialListResponse": {
+        "type": "object",
+        "properties": {}
+      },
+      "AddZaiCredentialDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Tells the credentials apart in the list. Unique, ignoring case.",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "environment": {
+            "type": "string",
+            "description": "Which Zai this credential is for. A label: it does not choose any address.",
+            "enum": [
+              "PRODUCTION",
+              "PRELIVE"
+            ]
+          },
+          "tokenUrl": {
+            "type": "string",
+            "description": "Zai's token endpoint, the one the credentials are exchanged at."
+          },
+          "coreApiUrl": {
+            "type": "string",
+            "description": "The core API (users, wallet accounts, items, transactions)."
+          },
+          "platformApiUrl": {
+            "type": "string",
+            "description": "The platform API (virtual accounts, PayIDs, webhooks)."
+          },
+          "clientId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "clientSecret": {
+            "type": "string",
+            "description": "Never trimmed or altered.",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "enable": {
+            "type": "boolean",
+            "description": "Switch it on straight away, replacing the one in use. Default: leave it off."
+          }
+        },
+        "required": [
+          "name",
+          "environment",
+          "tokenUrl",
+          "coreApiUrl",
+          "platformApiUrl",
+          "clientId",
+          "clientSecret",
+          "scope"
+        ]
+      },
+      "ZaiCredentialResponse": {
+        "type": "object",
+        "properties": {}
+      },
+      "ZaiCredentialCheckResponse": {
         "type": "object",
         "properties": {}
       },

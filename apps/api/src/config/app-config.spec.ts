@@ -254,29 +254,3 @@ describe('loadConfig: webhooks', () => {
     }
   });
 });
-
-describe('loadConfig: zai connection', () => {
-  const CREDS = { ZAI_CLIENT_ID: 'id', ZAI_CLIENT_SECRET: 'sec', ZAI_SCOPE: 'scope' };
-
-  it('is null when no credentials are set, and treats blanks as unset', () => {
-    expect(loadConfig({ ...VALID }).zai).toBeNull();
-    expect(loadConfig({ ...VALID, ZAI_CLIENT_ID: '  ', ZAI_API_URL: '' }).zai).toBeNull();
-  });
-
-  it('builds the client config, defaulting to the pre-live addresses', () => {
-    expect(loadConfig({ ...VALID, ...CREDS }).zai).toMatchObject({
-      clientId: 'id',
-      authUrl: 'https://au-0000.sandbox.auth.assemblypay.com/tokens',
-      coreApiUrl: 'https://test.api.promisepay.com',
-    });
-  });
-
-  it('refuses partial credentials, without printing a value', () => {
-    expect(() => loadConfig({ ...VALID, ZAI_CLIENT_ID: 'only-id-value' })).toThrow(
-      /ZAI_CLIENT_ID.*must be set together/,
-    );
-    expect(() => loadConfig({ ...VALID, ZAI_CLIENT_ID: 'only-id-value' })).not.toThrow(
-      /only-id-value/,
-    );
-  });
-});

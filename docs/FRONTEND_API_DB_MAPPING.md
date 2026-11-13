@@ -596,6 +596,82 @@ token **只在 `Set-Cookie` 里**,不在响应体。
 | `stp.history_event_sync_state` | 同上(每次同步) | 单行:最近一次尝试 / 成功、触发来源、起始日期、各项计数、第一条失败原因 |
 | `stp.ledger_balance` | 同上(有新事件的账户) | `source=REFRESH`,从 Integral 的余额接口来,**不用事件里的 `balance`** |
 
+## 8C. Zai 凭证 `/api/v1/zai/credentials`
+
+权限都是 `CHANNEL_MANAGE`,四个接口都带 `Cache-Control: no-store`。**Client ID、Client Secret、Scope 永远不在任何答复里**,连掩码都没有。页面与控件见 [CONSOLE_CONTROLS_API_DB.md §8H](CONSOLE_CONTROLS_API_DB.md)。
+
+### `GET /zai/credentials`
+
+→ 控制台 `ZaiCredentialList`(`api/zai.ts`):`{ credentials, inUse, secretKeyConfigured }`。
+
+| 字段(`ZaiCredential`) | 来源(`stp.zai_credential`) | 说明 |
+| --- | --- | --- |
+| `credentialId` | `credential_id` | |
+| `name` | `name` | |
+| `environment` | `environment` | `PRODUCTION` / `PRELIVE`,**只是标记** |
+| `tokenUrl`、`coreApiUrl`、`platformApiUrl` | `token_url`、`core_api_url`、`platform_api_url` | 地址,明文。页面按所选环境预填默认值,可改;接口要求明确传入,不替你补 |
+| `enabled` | `enabled` | 最多一条为 true |
+| `enabledAt` / `enabledBy` | `enabled_at` / `iam.user_account.display_name`(经 `enabled_by`) | 最近一次被启用 |
+| `createdAt` / `createdBy` | `created_at` / `iam.user_account.display_name`(经 `created_by`) | |
+
+排序:启用的在前,其余新的在前。
+
+| 字段(`inUse`) | 含义 |
+| --- | --- |
+| `source` | `DATABASE`(启用的那条)或 `NONE`(没有启用的,Zai 无法连接;**不回退到环境变量**) |
+| `credentialId`、`name`、`environment` | 数据库里启用的那条;其他来源为 null |
+| `problem` | 启用的那条无法解密(密钥丢了或换了)时的原因,否则 null |
+
+`secretKeyConfigured`:服务器有没有可用的 `SECRET_BOX_KEY`;false 时无法添加。
+
+### `POST /zai/credentials`
+
+请求体(多余字段 400):
+
+| 字段 | 条件 | 写入列 |
+| --- | --- | --- |
+| `name` | 1–100,去首尾空格,不分大小写唯一 → 409 `DUPLICATE_ZAI_CREDENTIAL_NAME` | `name` |
+| `environment` | `PRODUCTION` 或 `PRELIVE` | `environment` |
+| `tokenUrl`、`coreApiUrl`、`platformApiUrl` | `https://…`,末尾无斜杠(接口和数据库都检查) | `token_url`、`core_api_url`、`platform_api_url` |
+| `clientId` | 1–400,去首尾空格 | `client_id_enc`(**加密**) |
+| `clientSecret` | 1–400,**原样保存** | `client_secret_enc`(**加密**) |
+| `scope` | 1–1000,去首尾空格 | `scope_enc`(**加密**) |
+| `enable` | 可选,true 则同时启用 | 见「启用」 |
+
+答复 201:一条 `ZaiCredential`。没有 `SECRET_BOX_KEY` → 503 `SECRET_KEY_NOT_CONFIGURED`。写 `stp.zai_credential`(`enabled = false`),审计 `RECORD_CREATED` + `SECRET_ROTATED`,同一个事务。
+
+### `POST /zai/credentials/:id/enable`
+
+无请求体。答复 200:同 `GET` 的整个列表(页面直接用它刷新)。`:id` 不是 UUID → 400;不存在 → 404 `ZAI_CREDENTIAL_NOT_FOUND`。锁住全部行,原来启用的停用、这条启用,写 `enabled_at` / `enabled_by`,审计 `ZAI_CREDENTIAL_ENABLED`(`detail`:名称、环境、被换下的那条)。已经启用的 → 什么也不写。
+
+### `DELETE /zai/credentials/:id`
+
+无请求体。答复 200:删除之后的整个列表(同 `GET`)。`:id` 不是 UUID → 400;不存在(或已被删除)→ 404 `ZAI_CREDENTIAL_NOT_FOUND`。锁住这一行后删除,审计 `RECORD_DELETED`(`before_data` 是名称、环境、三个地址、`credentialsSet`,`detail.wasInUse` 表示是否是当前使用的那条,不含凭证)。**当前使用的那条也可以删**:之后 `inUse.source` 为 `NONE`,Zai 无法连接,直到启用另一条。已存的凭证不能修改,这是更正凭证的方式:删除,再添加。
+
+### `POST /zai/credentials/:id/test`
+
+无请求体。**总是 200**,答复 `{ ok, reason, checkedAt, service, credentials }`:
+
+| 字段 | 含义 |
+| --- | --- |
+| `service` | Zai 服务的健康检查:`GET <tokenUrl 的域名>/status`(认证服务主机,不需要令牌),要求 `{"status":"healthy"}`。`{ ok, ran, reason }` |
+| `credentials` | 用这条凭证向 `tokenUrl` 取一次令牌,证明 Client ID、Secret、Scope。服务根本连不上(无应答)时跳过:`ran: false` |
+| `ok` | 两项都通过才为 true |
+| `reason` | 失败时一行说明各失败项;**没有令牌和任何凭证** |
+
+**不论这条凭证是否在使用**。审计 `ZAI_CALLED`(`detail` 含两项各自的结果和原因,不含凭证)。不存在 → 404。
+
+### `GET /zai/connection`
+
+这个接口**页面不再使用**(页面只用 `GET /zai/credentials`),保留供以后调用。完整答复:`{ configured, source, credentialName, environment, authUrl, coreApiUrl, platformApiUrl, webhookKeySet, problem }`:当前使用的那条连接的来源(`DATABASE` 或 `NONE`)和地址,以及 webhook 签名密钥**是否**已设置(来自环境变量 `STP_ZAI_WEBHOOK_SECRET`,不是这页管理的)。
+
+### 写入了什么
+
+| 表 | 谁写 | 内容 |
+| --- | --- | --- |
+| `stp.zai_credential` | 添加、启用、删除 | 添加:插入一行;启用:只改 `enabled`、`enabled_at`、`enabled_by`;删除:删掉这一行。其余列写入后不可改(触发器):写错就删除后重新添加 |
+| `audit.event_log` | 添加、启用、删除、测试 | `RECORD_CREATED`、`SECRET_ROTATED`、`ZAI_CREDENTIAL_ENABLED`、`RECORD_DELETED`、`ZAI_CALLED`;**都不含凭证** |
+
 ## 9. 尚未接通的部分
 
 | 位置                          | 现状                                                                                  |

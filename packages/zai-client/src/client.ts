@@ -1,6 +1,7 @@
 import { ZaiTokenProvider, type FetchLike } from './auth';
 import type { ZaiConfig } from './config';
 import { ZaiHttp } from './http';
+import { fetchStatus } from './status';
 import { BankAccountsApi } from './resources/bank-accounts';
 import { ItemsApi } from './resources/items';
 import { TransactionsApi } from './resources/transactions';
@@ -27,6 +28,11 @@ export interface ZaiClient {
    * `ZaiAuthError`. The token is never returned.
    */
   checkCredentials(): Promise<void>;
+  /**
+   * Zai's health check (`GET /status` on the auth host, no token). Resolves when it says `healthy`;
+   * rejects with `ZaiNetworkError` or `ZaiApiError`. Says nothing about the credentials.
+   */
+  checkStatus(): Promise<void>;
 }
 
 export interface CreateZaiClientOptions {
@@ -53,5 +59,6 @@ export function createZaiClient(
       tokens.invalidate();
       await tokens.getToken();
     },
+    checkStatus: () => fetchStatus(config, fetchImpl),
   };
 }

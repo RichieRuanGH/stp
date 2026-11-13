@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { zaiConfigFromEnv, type ZaiConfig } from '@stp/zai-client';
 import { parseSecretKey } from '../common/crypto/secret-box';
 
 /**
@@ -9,12 +8,6 @@ import { parseSecretKey } from '../common/crypto/secret-box';
  * reads from the environment is declared here and nowhere else, so `process.env` is touched in
  * exactly one place and a missing variable is a failed start rather than a failed deposit.
  */
-/** An optional string where an empty or blank value means "not set". */
-const blankToUndefined = z
-  .string()
-  .optional()
-  .transform((v) => (v === undefined || v.trim() === '' ? undefined : v.trim()));
-
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 
@@ -157,21 +150,6 @@ const schema = z.object({
       (v) => v === undefined || /^[\x20-\x7e]{32,}$/.test(v),
       'must be at least 32 printable ASCII characters',
     ),
-  /**
-   * The Zai API connection (`@stp/zai-client`). The three credentials go together: all set, or
-   * none (then Zai calls are unavailable and the console says so). The addresses default to
-   * pre-live; production addresses must be set explicitly. Never logged.
-   */
-  ZAI_CLIENT_ID: blankToUndefined,
-  ZAI_CLIENT_SECRET: blankToUndefined,
-  ZAI_SCOPE: blankToUndefined,
-  ZAI_AUTH_URL: blankToUndefined,
-  ZAI_API_URL: blankToUndefined,
-  ZAI_WEBHOOKS_API_URL: blankToUndefined,
-  ZAI_TIMEOUT_MS: blankToUndefined.refine(
-    (v) => v === undefined || /^[1-9][0-9]*$/.test(v),
-    'must be a whole number of milliseconds',
-  ),
   /** How far a webhook's signed timestamp may be from our clock, in seconds. */
   WEBHOOK_TOLERANCE_SECONDS: z
     .string()
@@ -204,8 +182,6 @@ export interface AppConfig {
   readonly matchEngineEnabled: boolean;
   readonly apiDocsEnabled: boolean;
   readonly roorooEx: RooRooExConfig;
-  /** Null when no `ZAI_CLIENT_*` credentials are set. */
-  readonly zai: ZaiConfig | null;
   readonly webhooks: {
     /** Null when `ZAI_WEBHOOK_SECRET` is not set. */
     readonly zaiSecret: string | null;
@@ -292,16 +268,6 @@ export const APP_CONFIG = 'APP_CONFIG';
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const result = schema
     .superRefine((v, ctx) => {
-      const creds = [v.ZAI_CLIENT_ID, v.ZAI_CLIENT_SECRET, v.ZAI_SCOPE];
-      if (creds.some((c) => c !== undefined) && creds.some((c) => c === undefined)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['ZAI_CLIENT_ID'],
-          message: 'ZAI_CLIENT_ID, ZAI_CLIENT_SECRET and ZAI_SCOPE must be set together',
-        });
-      }
-    })
-    .superRefine((v, ctx) => {
       if (v.ROOROO_EX_MODE !== 'http') return;
       // `http` opens stored secrets, so it needs a key that works, and says so at startup.
       try {
@@ -346,18 +312,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       currencyMap: d.ROOROO_EX_CURRENCY_MAP,
       mockScenario: d.ROOROO_EX_MOCK_SCENARIO,
     },
-    zai:
-      d.ZAI_CLIENT_ID === undefined
-        ? null
-        : zaiConfigFromEnv({
-            ZAI_CLIENT_ID: d.ZAI_CLIENT_ID,
-            ZAI_CLIENT_SECRET: d.ZAI_CLIENT_SECRET,
-            ZAI_SCOPE: d.ZAI_SCOPE,
-            ZAI_AUTH_URL: d.ZAI_AUTH_URL,
-            ZAI_API_URL: d.ZAI_API_URL,
-            ZAI_WEBHOOKS_API_URL: d.ZAI_WEBHOOKS_API_URL,
-            ZAI_TIMEOUT_MS: d.ZAI_TIMEOUT_MS,
-          }),
     webhooks: {
       zaiSecret: d.ZAI_WEBHOOK_SECRET ?? null,
       ...webhookSecretsFromEnv(env, d.ZAI_WEBHOOK_SECRET),

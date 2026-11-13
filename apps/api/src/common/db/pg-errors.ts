@@ -79,6 +79,11 @@ const UNIQUE_CONFLICTS: Record<string, { code: string; message: string }> = {
     code: 'DUPLICATE_WHITELIST_ENTRY',
     message: 'This customer already has an active entry for this account and asset.',
   },
+  // Two Zai credentials with the same name, compared without regard to case.
+  ux_zai_credential_name: {
+    code: 'DUPLICATE_ZAI_CREDENTIAL_NAME',
+    message: 'A Zai credential with this name already exists. Use another name.',
+  },
   // One customer per RooRooEx account (provider, customer organisation, legal entity): two would
   // both be credited to it.
   ux_customer_ledger: {
