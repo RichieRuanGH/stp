@@ -19,6 +19,7 @@ import { WaitingConfirmPage } from '../pages/waiting/WaitingConfirmPage';
 import { ZaiAccountsPage } from '../pages/zai/ZaiAccountsPage';
 import { ZaiConfigPage } from '../pages/zai/ZaiConfigPage';
 import { ZaiUsersPage } from '../pages/zai/ZaiUsersPage';
+import { ZaiPlaygroundPage } from '../pages/zai-playground/ZaiPlaygroundPage';
 import { WhitelistPage } from '../pages/whitelist/WhitelistPage';
 import { WithdrawalEntryPage } from '../pages/withdrawals/WithdrawalEntryPage';
 import { WithdrawalsPage } from '../pages/withdrawals/WithdrawalsPage';
@@ -40,6 +41,7 @@ const PAGES: Readonly<Record<string, ReactNode>> = {
   'zai-config': <ZaiConfigPage />,
   'zai-users': <ZaiUsersPage />,
   'zai-accounts': <ZaiAccountsPage />,
+  'zai-playground': <ZaiPlaygroundPage />,
   rooroo: <RooRooConnectionPage />,
   'wd-manual': <WithdrawalEntryPage />,
   'wd-tx': <WithdrawalsPage />,

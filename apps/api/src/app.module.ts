@@ -16,6 +16,7 @@ import { StpModule } from './modules/stp/stp.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { WithdrawalsModule } from './modules/withdrawals/withdrawals.module';
 import { ZaiModule } from './modules/zai/zai.module';
+import { PlaygroundModule } from './modules/zai-playground/playground.module';
 
 /**
  * The application graph.
@@ -36,6 +37,7 @@ import { ZaiModule } from './modules/zai/zai.module';
     RawModule,
     WebhooksModule,
     ZaiModule,
+    PlaygroundModule,
     StpModule,
     DepositsModule,
     WithdrawalsModule,

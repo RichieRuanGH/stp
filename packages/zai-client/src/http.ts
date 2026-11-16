@@ -8,6 +8,12 @@ export type ZaiHost = 'core' | 'platform';
 export interface ZaiRequest {
   readonly method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   readonly host: ZaiHost;
+  /**
+   * Overrides the address of `host` with a fixed one (no trailing slash needed). For a service that
+   * is not one of Zai's two API hosts but takes the same bearer token, such as the pre-live
+   * simulators. Nothing in the client itself uses it.
+   */
+  readonly baseUrl?: string;
   /** Starts with `/`. Path parameters must already be encoded (use `seg`). */
   readonly path: string;
   readonly query?: Readonly<Record<string, string | number | boolean | undefined>>;
@@ -18,6 +24,12 @@ export interface ZaiRequest {
 /** Encodes one path segment, so an id can never add a slash or a query. */
 export function seg(value: string): string {
   return encodeURIComponent(value);
+}
+
+/** What Zai answered to a call that succeeded: the HTTP status as well as the body. */
+export interface ZaiAnswer<T = unknown> {
+  readonly status: number;
+  readonly body: T;
 }
 
 /**
@@ -46,6 +58,11 @@ export class ZaiHttp {
   }
 
   async send<T>(req: ZaiRequest): Promise<T> {
+    return (await this.sendWithStatus<T>(req)).body;
+  }
+
+  /** As `send`, but keeps the HTTP status (Zai answers 201 or 202 where it matters). */
+  async sendWithStatus<T>(req: ZaiRequest): Promise<ZaiAnswer<T>> {
     try {
       return await this.attempt<T>(req);
     } catch (e) {
@@ -55,10 +72,10 @@ export class ZaiHttp {
     }
   }
 
-  private async attempt<T>(req: ZaiRequest): Promise<T> {
+  private async attempt<T>(req: ZaiRequest): Promise<ZaiAnswer<T>> {
     const token = await this.tokens.getToken();
     const base = trimBase(
-      req.host === 'core' ? this.config.coreApiUrl : this.config.platformApiUrl,
+      req.baseUrl ?? (req.host === 'core' ? this.config.coreApiUrl : this.config.platformApiUrl),
     );
     const url = new URL(base + req.path);
     for (const [key, value] of Object.entries(req.query ?? {})) {
@@ -98,6 +115,6 @@ export class ZaiHttp {
           : (body ?? undefined);
       throw new ZaiApiError(res.status, req.method, req.path, errors);
     }
-    return body as T;
+    return { status: res.status, body: body as T };
   }
 }

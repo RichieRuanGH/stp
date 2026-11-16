@@ -1,6 +1,6 @@
 import { ZaiTokenProvider, type FetchLike } from './auth';
 import type { ZaiConfig } from './config';
-import { ZaiHttp } from './http';
+import { ZaiHttp, type ZaiAnswer, type ZaiRequest } from './http';
 import { fetchStatus } from './status';
 import { BankAccountsApi } from './resources/bank-accounts';
 import { ItemsApi } from './resources/items';
@@ -23,6 +23,12 @@ export interface ZaiClient {
   readonly bankAccounts: BankAccountsApi;
   readonly items: ItemsApi;
   readonly webhooks: WebhooksApi;
+  /**
+   * Any call, with its HTTP status kept. Same token, timeout and error mapping as the rest; for tools
+   * (such as a test console) that need a call this client has no method for. The application's own
+   * code uses the methods above.
+   */
+  raw<T = unknown>(request: ZaiRequest): Promise<ZaiAnswer<T>>;
   /**
    * Proves the credentials and scope work by fetching a token. Resolves to nothing; rejects with
    * `ZaiAuthError`. The token is never returned.
@@ -55,6 +61,7 @@ export function createZaiClient(
     bankAccounts: new BankAccountsApi(http),
     items: new ItemsApi(http),
     webhooks: new WebhooksApi(http),
+    raw: <T>(request: ZaiRequest) => http.sendWithStatus<T>(request),
     async checkCredentials() {
       tokens.invalidate();
       await tokens.getToken();

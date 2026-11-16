@@ -448,6 +448,24 @@ export const NAV: readonly NavGroup[] = [
         ),
         parts: [],
       },
+      {
+        id: 'zai-playground',
+        route: '/zai/playground',
+        title: b('Zai API test console', 'Zai API 测试台'),
+        icon: 'bug',
+        scope: 'cur',
+        inSprint: true,
+        roles: ADMIN,
+        perm: b(
+          'Admin only. Works only with a pre-live credential; sends nothing in production. Nothing is saved',
+          '仅 admin。只能用于 pre-live 凭证，生产环境什么都不发送。不保存任何内容',
+        ),
+        purpose: b(
+          'A developer tool: send the common Zai calls (create item, pay-in, payout, refund) by hand and read Zai’s own answer. Removable on its own.',
+          '开发用工具：手动发送常用的 Zai 接口（创建交易、入金、出金、退款），查看 Zai 的原始返回。可单独移除。',
+        ),
+        parts: [],
+      },
     ],
   },
   {

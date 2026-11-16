@@ -21,6 +21,7 @@ export {
 } from './config';
 export { ZaiApiError, ZaiAuthError, ZaiNetworkError } from './errors';
 export type { FetchLike } from './auth';
+export type { ZaiAnswer, ZaiHost, ZaiRequest } from './http';
 export {
   anySignatureMatches,
   parseSignatureHeader,

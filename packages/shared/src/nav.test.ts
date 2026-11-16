@@ -17,20 +17,26 @@ describe('navigation inventory', () => {
     ]);
   });
 
-  it('has 27 items: 16 built pages and 11 placeholders', () => {
-    expect(NAV_ITEMS).toHaveLength(27);
-    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(16);
+  it('has 28 items: 17 built pages and 11 placeholders', () => {
+    expect(NAV_ITEMS).toHaveLength(28);
+    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(17);
     expect(NAV_ITEMS.filter((i) => !i.inSprint)).toHaveLength(11);
   });
 
-  it('keeps Zai management admin-only: all three pages are built', () => {
+  it('keeps Zai management admin-only: all four pages are built', () => {
     const zai = NAV.find((g) => g.id === 'zai');
-    expect(zai?.items.map((i) => i.route)).toEqual(['/zai/config', '/zai/users', '/zai/accounts']);
+    expect(zai?.items.map((i) => i.route)).toEqual([
+      '/zai/config',
+      '/zai/users',
+      '/zai/accounts',
+      '/zai/playground',
+    ]);
     expect(zai?.items.every((i) => i.roles.join() === 'admin')).toBe(true);
     expect(zai?.items.filter((i) => i.inSprint).map((i) => i.id)).toEqual([
       'zai-config',
       'zai-users',
       'zai-accounts',
+      'zai-playground',
     ]);
   });
 
@@ -55,6 +61,7 @@ describe('navigation inventory', () => {
       'whitelist',
       'zai-accounts',
       'zai-config',
+      'zai-playground',
       'zai-users',
     ]);
   });
