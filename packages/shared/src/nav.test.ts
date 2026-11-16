@@ -17,17 +17,21 @@ describe('navigation inventory', () => {
     ]);
   });
 
-  it('has 27 items: 14 built pages and 13 placeholders', () => {
+  it('has 27 items: 16 built pages and 11 placeholders', () => {
     expect(NAV_ITEMS).toHaveLength(27);
-    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(14);
-    expect(NAV_ITEMS.filter((i) => !i.inSprint)).toHaveLength(13);
+    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(16);
+    expect(NAV_ITEMS.filter((i) => !i.inSprint)).toHaveLength(11);
   });
 
-  it('keeps Zai management admin-only: the configuration page is built, users and accounts are placeholders', () => {
+  it('keeps Zai management admin-only: all three pages are built', () => {
     const zai = NAV.find((g) => g.id === 'zai');
     expect(zai?.items.map((i) => i.route)).toEqual(['/zai/config', '/zai/users', '/zai/accounts']);
     expect(zai?.items.every((i) => i.roles.join() === 'admin')).toBe(true);
-    expect(zai?.items.filter((i) => i.inSprint).map((i) => i.id)).toEqual(['zai-config']);
+    expect(zai?.items.filter((i) => i.inSprint).map((i) => i.id)).toEqual([
+      'zai-config',
+      'zai-users',
+      'zai-accounts',
+    ]);
   });
 
   it('builds exactly the pages marked inSprint', () => {
@@ -49,7 +53,9 @@ describe('navigation inventory', () => {
       'wd-manual',
       'wd-tx',
       'whitelist',
+      'zai-accounts',
       'zai-config',
+      'zai-users',
     ]);
   });
 

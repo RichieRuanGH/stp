@@ -70,6 +70,23 @@ export interface ZaiNppDetails {
   readonly [key: string]: unknown;
 }
 
+/**
+ * BPAY details of a wallet, as Zai answers (checked against pre-live, 2026-11-13):
+ * `{ wallet_accounts: { id, bpay_details: { biller_code, reference, amount, currency } } }`.
+ */
+export interface ZaiBpayDetails {
+  readonly wallet_accounts?: {
+    readonly id?: string;
+    readonly bpay_details?: {
+      readonly biller_code?: string;
+      readonly reference?: string;
+      readonly amount?: string;
+      readonly currency?: string;
+    };
+  };
+  readonly [key: string]: unknown;
+}
+
 export interface ZaiTransaction {
   readonly id: string;
   readonly type?: string;

@@ -4,6 +4,8 @@ import { ZaiConnectionController } from './zai-connection.controller';
 import { ZaiConnectionService } from './zai-connection.service';
 import { ZaiCredentialService } from './zai-credential.service';
 import { ZaiCredentialsController } from './zai-credentials.controller';
+import { ZaiLinkService } from './zai-link.service';
+import { ZaiLinksController } from './zai-links.controller';
 
 export { ZaiClientSource } from './zai-client-source';
 
@@ -18,8 +20,8 @@ export { ZaiClientSource } from './zai-client-source';
  * client of its own.
  */
 @Module({
-  controllers: [ZaiConnectionController, ZaiCredentialsController],
-  providers: [ZaiCredentialService, ZaiClientSource, ZaiConnectionService],
+  controllers: [ZaiConnectionController, ZaiCredentialsController, ZaiLinksController],
+  providers: [ZaiCredentialService, ZaiClientSource, ZaiConnectionService, ZaiLinkService],
   exports: [ZaiClientSource],
 })
 export class ZaiModule {}

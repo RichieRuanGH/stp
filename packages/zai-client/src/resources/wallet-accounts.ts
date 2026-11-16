@@ -1,5 +1,5 @@
 import { seg, type ZaiHttp } from '../http';
-import type { ZaiNppDetails, ZaiWalletAccount } from '../types';
+import type { ZaiBpayDetails, ZaiNppDetails, ZaiWalletAccount } from '../types';
 
 /** Wallet accounts: where a user's balance lives. Core API. */
 export class WalletAccountsApi {
@@ -24,6 +24,15 @@ export class WalletAccountsApi {
       method: 'GET',
       host: 'core',
       path: `/wallet_accounts/${seg(id)}/npp_details`,
+    });
+  }
+
+  /** The biller code and reference (CRN) a payer uses to fund this wallet over BPAY. Core API. */
+  bpayDetails(id: string): Promise<ZaiBpayDetails> {
+    return this.http.send({
+      method: 'GET',
+      host: 'core',
+      path: `/wallet_accounts/${seg(id)}/bpay_details`,
     });
   }
 }

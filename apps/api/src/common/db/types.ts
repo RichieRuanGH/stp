@@ -843,6 +843,28 @@ export interface StpZaiCredential {
   updated_at: Generated<Timestamp>;
 }
 
+export interface StpZaiCustomerLink {
+  bpay_biller_code: string | null;
+  bpay_crn: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  customer_id: string;
+  display_name: string | null;
+  environment: string;
+  held_state: boolean | null;
+  link_id: string;
+  origin: string;
+  state_refreshed_at: Timestamp | null;
+  updated_at: Generated<Timestamp>;
+  va_account_number: string | null;
+  va_routing_number: string | null;
+  va_status: string | null;
+  verification_state: string | null;
+  virtual_account_id: string | null;
+  wallet_account_id: string | null;
+  zai_user_id: string;
+}
+
 export interface DB {
   "audit.chain_anchor": AuditChainAnchor;
   "audit.chain_head": AuditChainHead;
@@ -917,4 +939,5 @@ export interface DB {
   "stp.withdrawal_status_history": StpWithdrawalStatusHistory;
   "stp.withdrawal_transaction": StpWithdrawalTransaction;
   "stp.zai_credential": StpZaiCredential;
+  "stp.zai_customer_link": StpZaiCustomerLink;
 }
