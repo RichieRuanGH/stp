@@ -27,6 +27,7 @@ import type { CreditingService } from './crediting.service';
 import type { ApprovalsService } from '../iam/approvals/approvals.service';
 import { ResolveService } from './resolve.service';
 import { StatusService } from './status.service';
+import { RiskReviewService } from '../risk-core/risk-review.service';
 
 /**
  * What an operator can do to a deposit sitting in Waiting Confirm.
@@ -40,7 +41,8 @@ const db = testDatabase();
 const audit = new AuditService();
 const intake = new IntakeService(new RawMessageService(audit), audit, [new ManualAdaptor()]);
 const statusService = new StatusService(audit);
-const engine = new MatchEngineService(db, statusService, audit);
+const risk = new RiskReviewService();
+const engine = new MatchEngineService(db, statusService, audit, risk);
 // Only matching and mark-failed are exercised here, so the credit step and the immediate
 // processor are not reached; `kick` is the fire-and-forget start of crediting after a match.
 const resolve = new ResolveService(
@@ -52,6 +54,7 @@ const resolve = new ResolveService(
   testConfig(),
   // No approval is asked for in these tests: every kind of change applies at once.
   { isRequired: () => Promise.resolve(false) } as unknown as ApprovalsService,
+  risk,
 );
 
 const ACTOR = { userId: DEV_OPERATOR_ID, requestId: uniqueId('resolve-req') };

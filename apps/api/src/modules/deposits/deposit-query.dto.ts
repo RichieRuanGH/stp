@@ -1,3 +1,4 @@
+import { RISK_STATES, type RiskState } from '../risk-core/risk-state-filter';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -32,6 +33,8 @@ export class ListDepositsQuery {
   @IsOptional() @IsString() @MaxLength(200) search?: string;
   @IsOptional() @IsString() @MaxLength(50) channel?: string;
   @IsOptional() @IsIn(['FIAT', 'CRYPTO']) kind?: 'FIAT' | 'CRYPTO';
+  /** Only deposits whose risk review is waiting, rejected, timed out, or whose completion report was disputed. */
+  @IsOptional() @IsIn(RISK_STATES) riskState?: RiskState;
 
   /** The guide section 4: lists are paginated and `limit` is capped at 100. */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;

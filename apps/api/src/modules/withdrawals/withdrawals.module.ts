@@ -1,3 +1,4 @@
+import { RiskCoreModule } from '../risk-core/risk-core.module';
 import { Module } from '@nestjs/common';
 import { EventLookupModule } from '../history-events/event-lookup.module';
 import { IamModule } from '../iam/iam.module';
@@ -21,7 +22,7 @@ import { WithdrawalsController } from './withdrawals.controller';
  * of its tables or files: see `docs/superpowers/specs/2026-11-05-withdrawal-manual-entry-design.md`.
  */
 @Module({
-  imports: [RooRooExModule, IamModule, EventLookupModule, StpModule],
+  imports: [RooRooExModule, IamModule, EventLookupModule, StpModule, RiskCoreModule],
   controllers: [EntrySessionsController, WithdrawalsController],
   providers: [
     EntryLockService,
@@ -33,6 +34,12 @@ import { WithdrawalsController } from './withdrawals.controller';
     WithdrawalProcessor,
     WithdrawalJob,
   ],
-  exports: [EntryLockService, WithdrawalBalanceService, EntrySessionService, WithdrawalService],
+  exports: [
+    EntryLockService,
+    WithdrawalBalanceService,
+    EntrySessionService,
+    WithdrawalService,
+    WithdrawalProcessor,
+  ],
 })
 export class WithdrawalsModule {}

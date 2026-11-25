@@ -12,6 +12,7 @@ import { DepositsModule } from './modules/deposits/deposits.module';
 import { HistoryEventsModule } from './modules/history-events/history-events.module';
 import { IamModule } from './modules/iam/iam.module';
 import { RawModule } from './modules/raw/raw.module';
+import { RiskReviewModule } from './modules/risk-review/risk-review.module';
 import { StpModule } from './modules/stp/stp.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { WithdrawalsModule } from './modules/withdrawals/withdrawals.module';
@@ -44,6 +45,7 @@ import { PlaygroundModule } from './modules/zai-playground/playground.module';
     CustomersModule,
     HistoryEventsModule,
     IamModule,
+    RiskReviewModule,
   ],
   controllers: [HealthController],
 })

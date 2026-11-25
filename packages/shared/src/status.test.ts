@@ -37,12 +37,14 @@ describe('deposit statuses', () => {
 });
 
 describe('waiting confirm reasons', () => {
-  it('has exactly the five reasons that remain', () => {
+  it('has exactly the seven reasons: five for the customer and RooRoo, two for the risk review', () => {
     expect([...WAITING_CONFIRM_REASONS]).toEqual([
       'NO_CUSTOMER_MATCH',
       'MULTIPLE_CUSTOMERS',
       'CUSTOMER_SUSPENDED',
       'ROOROO_DEPOSIT_FAILED',
+      'RISK_REJECTED',
+      'RISK_TIMEOUT',
       'OTHER',
     ]);
   });

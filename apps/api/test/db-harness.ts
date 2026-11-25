@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sql } from 'kysely';
 import { createDatabase, SYSTEM_USER_ID, type Database } from '../src/common/db/db';
 import { loadConfig, type AppConfig } from '../src/config/app-config';
 import { testDatabaseUrl } from './load-test-env';
@@ -493,4 +494,36 @@ export async function setTestWhitelistStatus(
       after: { status },
     });
   });
+}
+
+/**
+ * Approves a deposit's live risk review, as the risk party would, so crediting can claim it.
+ *
+ * The engine opens a SENT review when it matches a deposit, and crediting claims only what a review
+ * approved; tests about everything AFTER that gate call this. A test about the gate itself does not.
+ */
+export async function approveDepositReview(txnId: string): Promise<void> {
+  await sql`
+    update risk.risk_review set status = 'APPROVED', decided_at = now(),
+           decision_source = 'VENDOR', vendor_ref = 'test-approval'
+     where deposit_txn_id = ${txnId}::uuid and status = 'SENT'`.execute(testDatabase());
+}
+
+/**
+ * Gives a withdrawal order an APPROVED risk review for exactly its instruction, written straight into
+ * the table (fixture rows are inserted straight too, so no review exists for them).
+ */
+export async function approveWithdrawalReview(withdrawalId: string): Promise<void> {
+  await sql`
+    insert into risk.risk_review
+      (review_id, request_no, withdrawal_id, direction, customer_id, ledger_provider, ledger_cpty_org,
+       ledger_cpty_account, currency, amount, external_transaction_id, payload, payload_hash, status,
+       decided_at, decision_source, vendor_ref, expires_at, created_by)
+    select ${randomUUID()}::uuid, ${uniqueId('req')}, w.withdrawal_id, 'DEBIT', w.customer_id,
+           w.ledger_provider, w.ledger_cpty_org, w.ledger_cpty_account, w.currency, w.amount,
+           w.external_transaction_id, '{}'::jsonb, ${'c'.repeat(64)}, 'APPROVED', now(), 'VENDOR',
+           'test-approval', now() + interval '15 minutes', ${DEV_OPERATOR_ID}::uuid
+      from stp.withdrawal_transaction w where w.withdrawal_id = ${withdrawalId}::uuid
+       and not exists (select 1 from risk.risk_review r
+                        where r.withdrawal_id = w.withdrawal_id and r.status in ('SENT', 'APPROVED'))`.execute(testDatabase());
 }

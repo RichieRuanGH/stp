@@ -26,6 +26,7 @@ export async function listDeposits(q: DepositQuery): Promise<Page<Deposit>> {
       search: q.search,
       channel: q.channel,
       kind: q.kind,
+      riskState: q.riskState,
       limit: PAGE_SIZE,
       offset: q.offset,
     })}`,

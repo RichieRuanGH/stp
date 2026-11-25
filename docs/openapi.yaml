@@ -584,6 +584,699 @@ paths:
       summary: Test the connection to Zai with this credential
       tags:
         - Zai credentials
+  /api/v1/zai/users:
+    get:
+      description: >-
+        Requires `CHANNEL_MANAGE`. The environment in use only (production or pre-live), newest
+        first, as last read from Zai. With no credential switched on `connected` is false and the
+        list is empty. The BSB and account number are returned only for a user Zai has approved and
+        is not holding.
+      operationId: listZaiUsers
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiLinkListResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: List the customers that have a Zai user
+      tags:
+        - Zai users
+    post:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Creates the user at Zai (id `stp-cust-<customer id>`, so a repeat
+        picks up the user an earlier try created) and records the link. The wallet is read; a
+        virtual account is not created here. Audited (`RECORD_CREATED`, `ZAI_CALLED`).
+      operationId: createZaiUser
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateZaiUserDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiLinkResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`CUSTOMER_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            `ZAI_NOT_CONNECTED`; `CUSTOMER_ALREADY_LINKED`: the customer has a Zai user in this
+            environment; `CUSTOMER_NOT_ACTIVE`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: >-
+            `ZAI_UNREACHABLE`, `ZAI_AUTH_FAILED` or `ZAI_REQUEST_FAILED`: Zai could not be reached
+            or refused the call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Create a Zai user for a customer
+      tags:
+        - Zai users
+  /api/v1/zai/users/customers:
+    get:
+      description: >-
+        Requires `CHANNEL_MANAGE`. For the add drawer. In the environment in use; `search` matches
+        the name. At most 50.
+      operationId: listCustomersWithoutZaiUser
+      parameters:
+        - name: search
+          required: false
+          in: query
+          schema:
+            maxLength: 100
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiCustomerOptionsResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            `ZAI_NOT_CONNECTED`: no credential is switched on. Other 409 codes are named per
+            operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: >-
+            `ZAI_UNREACHABLE`, `ZAI_AUTH_FAILED` or `ZAI_REQUEST_FAILED`: Zai could not be reached
+            or refused the call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Active customers that have no Zai user yet
+      tags:
+        - Zai users
+  /api/v1/zai/users/{id}:
+    get:
+      description: >-
+        Requires `CHANNEL_MANAGE`. The user, its wallets (with balance), virtual account and BPAY
+        details, read from Zai now. Writes nothing; Refresh stores what it finds. BPAY details and
+        the virtual account numbers appear only for an approved user that is not on hold.
+      operationId: showZaiUser
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiLinkDetailResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`ZAI_LINK_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            `ZAI_NOT_CONNECTED`: no credential is switched on. Other 409 codes are named per
+            operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: >-
+            `ZAI_UNREACHABLE`, `ZAI_AUTH_FAILED` or `ZAI_REQUEST_FAILED`: Zai could not be reached
+            or refused the call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: One Zai user link, read live from Zai
+      tags:
+        - Zai users
+    delete:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Removes the link only. The Zai user, wallet and virtual account
+        are untouched. Answers with the list. Audited (`RECORD_DELETED`).
+      operationId: unlinkZaiUser
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiLinkListResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`ZAI_LINK_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Unlink a customer from its Zai user
+      tags:
+        - Zai users
+  /api/v1/zai/users/lookup:
+    post:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Reads the Zai user, its wallets and virtual accounts, and reports
+        whether the user (or the customer) is already linked. Writes nothing.
+      operationId: lookupZaiUser
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LookupZaiUserDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiLookupResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`CUSTOMER_NOT_FOUND`; `ZAI_USER_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            `ZAI_NOT_CONNECTED`: no credential is switched on. Other 409 codes are named per
+            operation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: >-
+            `ZAI_UNREACHABLE`, `ZAI_AUTH_FAILED` or `ZAI_REQUEST_FAILED`: Zai could not be reached
+            or refused the call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Preview a Zai user before linking it to a customer
+      tags:
+        - Zai users
+  /api/v1/zai/users/link:
+    post:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Claims an existing Zai user (and its wallet, and virtual account
+        if it has one) for the customer. `walletAccountId` is needed only when the user has more
+        than one wallet. Audited (`RECORD_CREATED`, `ZAI_CALLED`).
+      operationId: linkZaiUser
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkZaiUserDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiLinkResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`CUSTOMER_NOT_FOUND`; `ZAI_USER_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            `ZAI_NOT_CONNECTED`; `CUSTOMER_ALREADY_LINKED`; `CUSTOMER_NOT_ACTIVE`;
+            `ZAI_USER_ALREADY_LINKED`: another customer holds this Zai user;
+            `ZAI_WALLET_ALREADY_LINKED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`ZAI_WALLET_CHOICE_REQUIRED`; `ZAI_WALLET_NOT_OF_USER`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: >-
+            `ZAI_UNREACHABLE`, `ZAI_AUTH_FAILED` or `ZAI_REQUEST_FAILED`: Zai could not be reached
+            or refused the call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Link a customer to a Zai user that already exists
+      tags:
+        - Zai users
+  /api/v1/zai/users/{id}/refresh:
+    post:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Stores the verification state, hold flag, wallet and virtual
+        account Zai reports now. Audited (`RECORD_UPDATED`, `ZAI_CALLED`).
+      operationId: refreshZaiUser
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiLinkResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`ZAI_LINK_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`ZAI_NOT_CONNECTED`; `ZAI_ENVIRONMENT_MISMATCH`: the link is of the other environment.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: >-
+            `ZAI_UNREACHABLE`, `ZAI_AUTH_FAILED` or `ZAI_REQUEST_FAILED`: Zai could not be reached
+            or refused the call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Read the user, wallet and virtual account from Zai again
+      tags:
+        - Zai users
+  /api/v1/zai/users/{id}/virtual-account:
+    post:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Refused unless Zai approves the user right now (`approved`) and
+        the user is not on hold. Zai answers 202: the account is `pending_activation` until a
+        refresh shows `active`. If the wallet already has one, that one is recorded instead. Audited
+        (`RECORD_UPDATED`, `ZAI_CALLED`).
+      operationId: createZaiVirtualAccount
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZaiLinkResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`ZAI_LINK_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >-
+            `ZAI_USER_NOT_APPROVED`: not approved, or on hold; `ZAI_NO_WALLET`; `ZAI_NOT_CONNECTED`;
+            `ZAI_ENVIRONMENT_MISMATCH`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: >-
+            `ZAI_UNREACHABLE`, `ZAI_AUTH_FAILED` or `ZAI_REQUEST_FAILED`: Zai could not be reached
+            or refused the call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Create the virtual account of this customer's wallet
+      tags:
+        - Zai users
+  /api/v1/zai-playground/operations:
+    get:
+      description: >-
+        Requires `CHANNEL_MANAGE`. `allowed` is true only while a pre-live credential is switched
+        on.
+      operationId: listZaiPlaygroundOperations
+      parameters: []
+      responses:
+        '200':
+          description: The operations, with their fields.
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: The Zai calls the test console can send, and whether it may send them now
+      tags:
+        - Zai test console
+  /api/v1/zai-playground/run:
+    post:
+      description: >-
+        Requires `CHANNEL_MANAGE`. Only a listed operation can be sent, with the values given. A
+        refusal by Zai (4xx) comes back as a result with `ok` false, not as an error. Refused with
+        409 `PLAYGROUND_PRELIVE_ONLY` unless the credential in use is a pre-live one.
+      operationId: runZaiPlaygroundOperation
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunPlaygroundDto'
+      responses:
+        '200':
+          description: The call as sent, and Zai’s status and answer.
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`PLAYGROUND_OPERATION_NOT_FOUND`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`ZAI_NOT_CONNECTED` or `PLAYGROUND_PRELIVE_ONLY`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: '`PLAYGROUND_FIELD_REQUIRED`, `PLAYGROUND_FIELD_INVALID` or `PLAYGROUND_UNKNOWN_FIELD`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: '`ZAI_UNREACHABLE` or `ZAI_AUTH_FAILED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Send one listed call to Zai pre-live and return what Zai answered
+      tags:
+        - Zai test console
   /api/v1/rooroo-ex/connection:
     get:
       description: >-
@@ -1733,6 +2426,7 @@ paths:
               - CREDENTIAL_RESET
               - MANUAL_ENTRY
               - WITHDRAWAL_ENTRY
+              - RISK_OVERRIDE
         - name: mine
           required: false
           in: query
@@ -2191,6 +2885,8 @@ paths:
               - MULTIPLE_CUSTOMERS
               - CUSTOMER_SUSPENDED
               - ROOROO_DEPOSIT_FAILED
+              - RISK_REJECTED
+              - RISK_TIMEOUT
               - OTHER
         - name: search
           required: false
@@ -2217,6 +2913,19 @@ paths:
             enum:
               - FIAT
               - CRYPTO
+        - name: riskState
+          required: false
+          in: query
+          description: >-
+            Only deposits whose risk review is waiting, rejected, timed out, or whose completion
+            report was disputed.
+          schema:
+            type: string
+            enum:
+              - WAITING
+              - REJECTED
+              - TIMEOUT
+              - ACK_DISCREPANCY
         - name: limit
           required: false
           in: query
@@ -2291,6 +3000,8 @@ paths:
               - MULTIPLE_CUSTOMERS
               - CUSTOMER_SUSPENDED
               - ROOROO_DEPOSIT_FAILED
+              - RISK_REJECTED
+              - RISK_TIMEOUT
               - OTHER
         - name: search
           required: false
@@ -2317,6 +3028,19 @@ paths:
             enum:
               - FIAT
               - CRYPTO
+        - name: riskState
+          required: false
+          in: query
+          description: >-
+            Only deposits whose risk review is waiting, rejected, timed out, or whose completion
+            report was disputed.
+          schema:
+            type: string
+            enum:
+              - WAITING
+              - REJECTED
+              - TIMEOUT
+              - ACK_DISCREPANCY
         - name: limit
           required: false
           in: query
@@ -4465,6 +5189,19 @@ paths:
           schema:
             format: uuid
             type: string
+        - name: riskState
+          required: false
+          in: query
+          description: >-
+            Only orders whose risk review is waiting, rejected, timed out, or whose completion
+            report was disputed.
+          schema:
+            type: string
+            enum:
+              - WAITING
+              - REJECTED
+              - TIMEOUT
+              - ACK_DISCREPANCY
         - name: search
           required: false
           in: query
@@ -4642,6 +5379,73 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
       summary: Close a withdrawal whose outcome was not known
+      tags:
+        - Withdrawals
+  /api/v1/withdrawals/{id}/cancel:
+    post:
+      description: >-
+        Requires `WITHDRAWAL_RESOLVE`. For a `PENDING` order whose risk review was rejected or timed
+        out (it stays `PENDING`, reservation held, so a re-review or a local release has somewhere
+        to land). Ends it as `FAILED` and releases the reservation. Nothing was sent, and nothing
+        is. A reason of at least five characters is required.
+      operationId: cancelWithdrawal
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelWithdrawalDto'
+      responses:
+        '200':
+          description: ''
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`WITHDRAWAL_NOT_FOUND`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`CANCEL_NOT_ALLOWED`: not pending, or the risk review has not stopped it.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Cancel a withdrawal the risk review stopped
       tags:
         - Withdrawals
   /api/v1/history-events:
@@ -4994,6 +5798,268 @@ paths:
       summary: Read today's events from Integral only if the last sync is old
       tags:
         - History events
+  /api/v1/risk/subjects/{kind}/{id}:
+    get:
+      description: >-
+        Requires `RISK_VIEW`. `kind` is `deposit` or `withdrawal`. Reviews are newest first,
+        superseded ones included. `actions` says what the item allows now (a re-review, a local
+        release, cancelling a withdrawal) regardless of who asks; the permission to do it is checked
+        when it is done.
+      operationId: getRiskSubject
+      parameters:
+        - name: kind
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskSubjectResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: '`SUBJECT_NOT_FOUND`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: The risk reviews of a deposit or withdrawal, its completion report, and what can be done
+      tags:
+        - Risk review
+  /api/v1/risk/subjects/{kind}/{id}/re-review:
+    post:
+      description: >-
+        Requires `RISK_MANAGE`. Same instruction only; a deposit goes back to PROCESSING to wait for
+        the new answer, a withdrawal stays PENDING. A note is required.
+      operationId: requestRiskReReview
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: kind
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReReviewDto'
+      responses:
+        '200':
+          description: ''
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`RE_REVIEW_DISABLED`, `RE_REVIEW_NOT_ALLOWED` or `INSTRUCTION_CHANGED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Send a rejected or timed-out item back to the risk party
+      tags:
+        - Risk review
+  /api/v1/risk/subjects/{kind}/{id}/override-request:
+    post:
+      description: >-
+        Requires `RISK_OVERRIDE_REQUEST`. Only while local release is switched on in the approval
+        settings (the default), and only for a review that timed out, never for an instruction the
+        risk party rejected. This only asks: a different person with `RISK_OVERRIDE_APPROVE` must
+        approve the request in the approval queue before anything is released.
+      operationId: requestRiskOverride
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+        - name: kind
+          required: true
+          in: path
+          schema:
+            type: string
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OverrideRequestDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverrideRequestedResponse'
+        '400':
+          description: >-
+            `VALIDATION_FAILED`: the wrong shape, an undeclared field or parameter, or a malformed
+            id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: '`OVERRIDE_NOT_ALLOWED` or `OVERRIDE_ALREADY_REQUESTED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Ask for a timed-out review to be released locally by two people
+      tags:
+        - Risk review
+  /api/v1/risk/policy:
+    get:
+      description: Requires `RISK_VIEW`.
+      operationId: getRiskPolicy
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskPolicyResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: The risk review settings
+      tags:
+        - Risk review
+    put:
+      description: >-
+        Requires `RISK_MANAGE`. Send only what changes. Every change is recorded with what the
+        settings were and are. Switching the channel off does not release anything: reviews still
+        time out.
+      operationId: updateRiskPolicy
+      parameters:
+        - name: X-Requested-With
+          in: header
+          required: true
+          description: Second CSRF lock. Any value; the console sends `XMLHttpRequest`.
+          schema:
+            type: string
+            example: XMLHttpRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRiskPolicyDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiskPolicyResponse'
+        '400':
+          description: '`NOTHING_TO_CHANGE` or an invalid value'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: '`NOT_SIGNED_IN`: no session, or it has ended.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            `PERMISSION_DENIED` (also an `ACCESS_DENIED` audit event), or `CSRF_HEADER_MISSING` on a
+            write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      summary: Change the risk review settings
+      tags:
+        - Risk review
 info:
   title: STP Middleware API
   description: |-
@@ -5227,6 +6293,92 @@ components:
     ZaiCredentialCheckResponse:
       type: object
       properties: {}
+    ZaiLinkListResponse:
+      type: object
+      properties: {}
+    ZaiCustomerOptionsResponse:
+      type: object
+      properties: {}
+    ZaiLinkDetailResponse:
+      type: object
+      properties: {}
+    CreateZaiUserDto:
+      type: object
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          maxLength: 254
+          format: email
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        country:
+          type: string
+          description: ISO 3166-1 alpha-3. Default `AUS`.
+          pattern: ^[A-Z]{3}$
+      required:
+        - customerId
+        - email
+        - firstName
+        - lastName
+    ZaiLinkResponse:
+      type: object
+      properties: {}
+    LookupZaiUserDto:
+      type: object
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        zaiUserId:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+        - customerId
+        - zaiUserId
+    ZaiLookupResponse:
+      type: object
+      properties: {}
+    LinkZaiUserDto:
+      type: object
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        zaiUserId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        walletAccountId:
+          type: string
+          description: Needed only when the user has more than one wallet.
+          maxLength: 100
+      required:
+        - customerId
+        - zaiUserId
+    RunPlaygroundDto:
+      type: object
+      properties:
+        operationId:
+          type: string
+          maxLength: 60
+          pattern: ^[a-z0-9-]+$
+        values:
+          type: object
+          additionalProperties: true
+          description: Field name to what was typed. Checked against the operation's own fields by the service.
+      required:
+        - operationId
+        - values
     RooRooConnectionResponse:
       type: object
       properties: {}
@@ -5950,6 +7102,8 @@ components:
             - MULTIPLE_CUSTOMERS
             - CUSTOMER_SUSPENDED
             - ROOROO_DEPOSIT_FAILED
+            - RISK_REJECTED
+            - RISK_TIMEOUT
             - OTHER
           type: string
         ageMinutes:
@@ -6078,6 +7232,8 @@ components:
             - MULTIPLE_CUSTOMERS
             - CUSTOMER_SUSPENDED
             - ROOROO_DEPOSIT_FAILED
+            - RISK_REJECTED
+            - RISK_TIMEOUT
             - OTHER
         ageMinutes:
           type: number
@@ -6191,6 +7347,8 @@ components:
             - MULTIPLE_CUSTOMERS
             - CUSTOMER_SUSPENDED
             - ROOROO_DEPOSIT_FAILED
+            - RISK_REJECTED
+            - RISK_TIMEOUT
             - OTHER
       required:
         - txnId
@@ -6297,6 +7455,8 @@ components:
             - MULTIPLE_CUSTOMERS
             - CUSTOMER_SUSPENDED
             - ROOROO_DEPOSIT_FAILED
+            - RISK_REJECTED
+            - RISK_TIMEOUT
             - OTHER
         note:
           type: string
@@ -7358,6 +8518,15 @@ components:
       required:
         - outcome
         - note
+    CancelWithdrawalDto:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: 'Why the order is cancelled: at least five characters.'
+          maxLength: 1000
+      required:
+        - reason
     HistoryEventResponse:
       type: object
       properties:
@@ -7527,5 +8696,204 @@ components:
       required:
         - refreshed
         - lastRefreshedAt
+    RiskReviewResponse:
+      type: object
+      properties:
+        reviewId:
+          type: string
+        requestNo:
+          type: string
+        status:
+          type: string
+          enum:
+            - APPROVED
+            - REJECTED
+            - SENT
+            - TIMEOUT
+            - SUPERSEDED
+        decisionSource:
+          type: string
+          nullable: true
+          description: 'Who decided: the risk party, or two people locally. Null until decided.'
+          enum:
+            - VENDOR
+            - LOCAL_APPROVAL
+        decidedAt:
+          type: string
+          nullable: true
+        vendorRef:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        previousReviewId:
+          type: string
+          nullable: true
+        approvalRequestId:
+          type: string
+          nullable: true
+          description: The approval request of a local release.
+        createdAt:
+          type: string
+        expiresAt:
+          type: string
+      required:
+        - reviewId
+        - requestNo
+        - status
+        - decisionSource
+        - decidedAt
+        - vendorRef
+        - reason
+        - previousReviewId
+        - approvalRequestId
+        - createdAt
+        - expiresAt
+    RiskCompletionResponse:
+      type: object
+      properties:
+        reportId:
+          type: string
+        confirmSource:
+          type: string
+        rooRooTransactionId:
+          type: string
+          nullable: true
+        completedAt:
+          type: string
+        ackState:
+          type: string
+          enum:
+            - PENDING
+            - CONFIRMED
+            - DISCREPANCY
+        ackedAt:
+          type: string
+          nullable: true
+        ackNote:
+          type: string
+          nullable: true
+        overdue:
+          type: boolean
+          description: >-
+            Still unanswered after `completionAckOverdueMinutes`. Only a prompt: nothing waits on
+            it.
+      required:
+        - reportId
+        - confirmSource
+        - rooRooTransactionId
+        - completedAt
+        - ackState
+        - ackedAt
+        - ackNote
+        - overdue
+    RiskActionsResponse:
+      type: object
+      properties:
+        reReview:
+          type: boolean
+        requestOverride:
+          type: boolean
+        cancelWithdrawal:
+          type: boolean
+      required:
+        - reReview
+        - requestOverride
+        - cancelWithdrawal
+    RiskSubjectResponse:
+      type: object
+      properties:
+        reviews:
+          description: Newest first, superseded ones included.
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskReviewResponse'
+        completion:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/RiskCompletionResponse'
+        actions:
+          description: What can be done about the item now, ignoring who is asking.
+          allOf:
+            - $ref: '#/components/schemas/RiskActionsResponse'
+      required:
+        - reviews
+        - completion
+        - actions
+    ReReviewDto:
+      type: object
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+        - note
+    OverrideRequestDto:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+        - reason
+    OverrideRequestedResponse:
+      type: object
+      properties:
+        approvalRequestId:
+          type: string
+      required:
+        - approvalRequestId
+    RiskPolicyResponse:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        timeoutMinutesDeposit:
+          type: number
+        timeoutMinutesWithdrawal:
+          type: number
+        reReviewEnabled:
+          type: boolean
+        overrideMinTimeouts:
+          type: number
+        completionAckOverdueMinutes:
+          type: number
+        updatedAt:
+          type: string
+      required:
+        - enabled
+        - timeoutMinutesDeposit
+        - timeoutMinutesWithdrawal
+        - reReviewEnabled
+        - overrideMinTimeouts
+        - completionAckOverdueMinutes
+        - updatedAt
+    UpdateRiskPolicyDto:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        timeoutMinutesDeposit:
+          type: number
+          minimum: 1
+          maximum: 1440
+        timeoutMinutesWithdrawal:
+          type: number
+          minimum: 1
+          maximum: 1440
+        reReviewEnabled:
+          type: boolean
+        overrideMinTimeouts:
+          type: number
+          minimum: 1
+          maximum: 20
+        completionAckOverdueMinutes:
+          type: number
+          minimum: 1
+          maximum: 10080
 security:
   - sessionCookie: []

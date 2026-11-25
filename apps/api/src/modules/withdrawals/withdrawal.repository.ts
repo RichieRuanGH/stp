@@ -1,3 +1,4 @@
+import { riskStateCondition, type RiskState } from '../risk-core/risk-state-filter';
 import { sql, type Selectable } from 'kysely';
 import type { Queryable, Tx } from '../../common/db/db';
 import type { StpWithdrawalTransaction } from '../../common/db/types';
@@ -199,6 +200,19 @@ export async function claimPending(
            ledger_cpty_account, currency, amount::text as amount, attempt_count
       from stp.withdrawal_transaction
      where status = 'PENDING'
+       -- The risk gate: sent only on an approval of exactly this order.
+       and exists (
+         select 1 from risk.risk_review r
+          where r.withdrawal_id = stp.withdrawal_transaction.withdrawal_id
+            and r.status = 'APPROVED'
+            and r.direction = 'DEBIT'
+            and r.customer_id = stp.withdrawal_transaction.customer_id
+            and r.currency = stp.withdrawal_transaction.currency
+            and r.amount = stp.withdrawal_transaction.amount
+            and r.external_transaction_id = stp.withdrawal_transaction.external_transaction_id
+            and r.ledger_provider = stp.withdrawal_transaction.ledger_provider
+            and r.ledger_cpty_org = stp.withdrawal_transaction.ledger_cpty_org
+            and r.ledger_cpty_account = stp.withdrawal_transaction.ledger_cpty_account)
        and ((${o.onlyId ?? null}::uuid is not null and withdrawal_id = ${o.onlyId ?? null}::uuid)
          or (${o.onlyId ?? null}::uuid is null
              and created_at < now() - make_interval(secs => ${o.staleSeconds})))
@@ -368,6 +382,7 @@ export interface WithdrawalFilter {
   readonly status?: string | undefined;
   readonly customerId?: string | undefined;
   readonly search?: string | undefined;
+  readonly riskState?: RiskState | undefined;
   readonly limit: number;
   readonly offset: number;
 }
@@ -380,6 +395,7 @@ export async function listWithdrawals(
   const conditions = [sql<boolean>`true`];
   if (f.status) conditions.push(sql<boolean>`w.status = ${f.status}`);
   if (f.customerId) conditions.push(sql<boolean>`w.customer_id = ${f.customerId}::uuid`);
+  if (f.riskState) conditions.push(riskStateCondition('WITHDRAWAL', sql.ref('w.withdrawal_id'), f.riskState));
   if (term) {
     conditions.push(
       sql<boolean>`(w.external_transaction_id ilike ${term} or c.customer_name ilike ${term})`,
@@ -461,4 +477,42 @@ export async function resolveReview(
     o.note,
   );
   return true;
+}
+
+/**
+ * What a cancellation needs to know about an order, locked: its status and what the risk review
+ * said last (the newest review that is not superseded).
+ */
+export async function lockForCancel(
+  tx: Tx,
+  withdrawalId: string,
+): Promise<{ status: string; reviewStatus: string | null } | null> {
+  const { rows } = await sql<{ status: string; review_status: string | null }>`
+    select w.status,
+           (select r.status from risk.risk_review r
+             where r.withdrawal_id = w.withdrawal_id and r.status <> 'SUPERSEDED'
+             order by r.created_at desc, r.review_id desc limit 1) as review_status
+      from stp.withdrawal_transaction w
+     where w.withdrawal_id = ${withdrawalId}::uuid
+       for update of w`.execute(tx);
+  const r = rows[0];
+  return r ? { status: r.status, reviewStatus: r.review_status } : null;
+}
+
+/**
+ * PENDING -> FAILED by a person, before anything was sent. The database requires the person to
+ * hold WITHDRAWAL_RESOLVE, a reason, and the same resolution fields a manual closing carries.
+ */
+export async function cancelPendingOrder(
+  tx: Tx,
+  withdrawalId: string,
+  by: string,
+  failureReason: string,
+  note: string,
+): Promise<void> {
+  await sql`
+    update stp.withdrawal_transaction
+       set status = 'FAILED', failure_reason = ${failureReason}, resolved_by = ${by}::uuid,
+           resolved_at = now(), resolution_note = ${note}
+     where withdrawal_id = ${withdrawalId}::uuid and status = 'PENDING'`.execute(tx);
 }

@@ -50,4 +50,28 @@ GRANT CONNECT ON DATABASE stp_db_test TO stp_user;
 -- (Richie, 2026-10-07). stp_user can read nothing in the old databases anyway — every table
 -- there belongs to balance_ops_user and no grants were given.
 
+-- The external risk party's role. It can read four views and INSERT into two inboxes in the `risk`
+-- schema, and nothing else: those grants are made by `risk.grant_vendor_access` (called by the risk
+-- migration, and re-runnable with `pnpm db:risk-grants` if the role is created after it).
+--
+-- Roles are cluster-wide, so every database on the server sees it, and the privilege test in the
+-- test database needs it to exist. It is created NOLOGIN unless a password is passed in
+-- (-v risk_vendor_password=...), so no secret lives in this file and nobody can log in as it by
+-- accident. To give the risk party access, set the password on purpose:
+--   ALTER ROLE risk_vendor LOGIN PASSWORD '...';
+\if :{?risk_vendor_password}
+SELECT format('CREATE ROLE risk_vendor LOGIN PASSWORD %L', :'risk_vendor_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'risk_vendor') \gexec
+SELECT format('ALTER ROLE risk_vendor LOGIN PASSWORD %L', :'risk_vendor_password') \gexec
+\else
+SELECT 'CREATE ROLE risk_vendor NOLOGIN'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'risk_vendor') \gexec
+\endif
+ALTER ROLE risk_vendor CONNECTION LIMIT 5;
+ALTER ROLE risk_vendor SET statement_timeout = '10s';
+ALTER ROLE risk_vendor SET idle_in_transaction_session_timeout = '30s';
+-- CONNECT was revoked from PUBLIC above, so the role needs its own grant. Only on the real
+-- database: the test database never needs a login as this role.
+GRANT CONNECT ON DATABASE stp_db TO risk_vendor;
+
 \echo 'stp_user, stp_db and stp_db_test are ready.'

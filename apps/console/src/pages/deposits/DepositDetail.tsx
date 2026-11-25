@@ -2,6 +2,7 @@ import { REASON_LABEL } from '@stp/shared';
 import { Link } from 'react-router-dom';
 import type { Deposit } from '../../api/types';
 import { useT } from '../../app/lang-state';
+import { RiskPanel } from '../../components/RiskPanel';
 import { DepositHistory } from './DepositHistory';
 
 /** Copy from the prototype's detail panel, console-prototype.html:518-527. */
@@ -64,6 +65,8 @@ export function DepositDetail({ deposit: d }: { readonly deposit: Deposit }) {
           </div>
         </div>
       ) : null}
+
+      <RiskPanel kind="deposit" id={d.txnId} />
 
       <div className="sec">
         <h4>{t(COPY.deposit)}</h4>

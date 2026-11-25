@@ -30,6 +30,7 @@ import {
 import { upsertLedgerBalance } from './ledger-balance.repository';
 import { LedgerBalanceService } from './ledger-balance.service';
 import { StatusService } from './status.service';
+import { RiskReviewService } from '../risk-core/risk-review.service';
 
 /** What one crediting run did. Logged, and recorded as audit detail. */
 export interface CreditingRunSummary {
@@ -87,6 +88,8 @@ export class CreditingService {
     private readonly lookup: TransferEventLookup,
     /** Refreshed (best effort) for an account whose credit was found through the events. */
     private readonly ledgerBalances: LedgerBalanceService,
+    /** Asks for a risk review when an operator's retry puts a deposit back in front of crediting. */
+    private readonly risk: RiskReviewService,
   ) {}
 
   /**
@@ -133,6 +136,9 @@ export class CreditingService {
           actor: options.reopen.actor,
           note: options.reopen.note,
         });
+        // Same instruction: the existing approval stands and the deposit is claimed below.
+        // Changed (an edited amount): a new review is opened and the deposit waits for it.
+        await this.risk.open(tx, { kind: 'DEPOSIT', txnId: options.onlyTxnId });
       }
       for (const candidate of await lockCreditCandidates(
         tx,

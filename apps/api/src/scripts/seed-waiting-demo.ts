@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { sql } from 'kysely';
 import {
   MockRooRooExClient,
   type MockScenario,
@@ -19,6 +20,7 @@ import { CreditingService } from '../modules/stp/crediting.service';
 import { LedgerBalanceService } from '../modules/stp/ledger-balance.service';
 import { MatchEngineService } from '../modules/stp/match-engine.service';
 import { StatusService } from '../modules/stp/status.service';
+import { RiskReviewService } from '../modules/risk-core/risk-review.service';
 
 /**
  * `node dist/main.js --seed-waiting-demo [--as <username>]`
@@ -167,6 +169,20 @@ export async function seedWaitingDemo(): Promise<void> {
     // Match them all (the only pending deposits are these, or any left from before — fine).
     const matched = await engine.runOnce('seed-waiting-match', { batchSize: 200 });
 
+    // Nothing is credited without the risk party's approval. These are demo deposits, so they are
+    // approved here as the risk party would, which lets the staged RooRoo failures happen as before.
+    const riskReview = new RiskReviewService();
+    const approveDemoReviews = async () => {
+      await sql`
+        update risk.risk_review r
+           set status = 'APPROVED', decided_at = now(), decision_source = 'VENDOR', vendor_ref = 'demo-seed'
+          from stp.deposit_transaction d
+         where r.deposit_txn_id = d.txn_id and r.status = 'SENT' and d.provider_txn_id like 'WC-%'`.execute(
+        db,
+      );
+    };
+    await approveDemoReviews();
+
     // Credit with the mock, per case. `scenario` is read at every call.
     let scenario: MockScenario = 'success';
     let accountRefusal = false;
@@ -207,6 +223,7 @@ export async function seedWaitingDemo(): Promise<void> {
       audit,
       new TransferEventLookup(db, new AccountEventsService(client)),
       new LedgerBalanceService(db, client),
+      riskReview,
     );
 
     const staging: Partial<Record<Case, { s: MockScenario; account?: boolean }>> = {
@@ -251,6 +268,9 @@ export async function seedWaitingDemo(): Promise<void> {
       if (!stage) continue;
       scenario = stage.s;
       accountRefusal = stage.account === true;
+      // A deposit staged before the risk review existed has no review yet: give it one, approved.
+      await withTx(db, (tx) => riskReview.open(tx, { kind: 'DEPOSIT', txnId: d.txn_id }));
+      await approveDemoReviews();
       await crediting.runOnce(`seed-waiting-${kind}`, {
         onlyTxnId: d.txn_id,
         reopen: { actor, note: 'Demo seed: staged again.' },

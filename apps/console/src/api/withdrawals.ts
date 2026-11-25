@@ -85,6 +85,7 @@ export async function listWithdrawals(q: WithdrawalQuery): Promise<Page<Withdraw
     `/api/v1/withdrawals${qs({
       status: q.status === 'all' ? undefined : q.status,
       search: q.search,
+      riskState: q.riskState,
       limit: PAGE_SIZE,
       offset: q.offset,
     })}`,

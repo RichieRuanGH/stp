@@ -2,6 +2,7 @@ import type { DepositStatus, WaitingConfirmReason } from '@stp/shared';
 import { sql } from 'kysely';
 import type { Queryable } from '../../common/db/db';
 import type { DepositRow } from './deposit-response';
+import { riskStateCondition, type RiskState } from '../risk-core/risk-state-filter';
 import { escapeLike } from './escape-like';
 
 export interface DepositFilter {
@@ -10,6 +11,7 @@ export interface DepositFilter {
   readonly search?: string | undefined;
   readonly channel?: string | undefined;
   readonly kind?: 'FIAT' | 'CRYPTO' | undefined;
+  readonly riskState?: RiskState | undefined;
   readonly limit: number;
   readonly offset: number;
 }
@@ -91,6 +93,7 @@ function applyFilters<T>(query: T, f: DepositFilter): T {
   if (f.reason) q = q.where('d.wc_reason', '=', f.reason);
   if (f.channel) q = q.where('d.channel_code', '=', f.channel);
   if (f.kind) q = q.where('d.rail', '=', f.kind);
+  if (f.riskState) q = q.where(riskStateCondition('DEPOSIT', sql.ref('d.txn_id'), f.riskState));
   if (f.search?.trim()) {
     /**
      * One box over the fields an operator actually has in front of them: the transaction

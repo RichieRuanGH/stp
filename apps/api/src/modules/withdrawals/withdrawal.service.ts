@@ -12,13 +12,16 @@ import type { ResolveWithdrawalDto } from './withdrawal-query.dto';
 import { compareDecimal, normalizeDecimal } from './withdrawal-amounts';
 import { WithdrawalBalanceService } from './withdrawal-balance.service';
 import {
+  addHistory,
   callsOf,
+  cancelPendingOrder,
   findPendingRequestByKey,
   findWithdrawalById,
   findWithdrawalByKey,
   historyOf,
   insertWithdrawal,
   listWithdrawals,
+  lockForCancel,
   resolveReview,
   toWithdrawalResponse,
   transactionIdTaken,
@@ -27,6 +30,7 @@ import {
   type WithdrawalRow,
 } from './withdrawal.repository';
 import { WithdrawalProcessor } from './withdrawal-processor';
+import { RiskReviewService } from '../risk-core/risk-review.service';
 import type {
   WithdrawalDetailResponse,
   WithdrawalListResponse,
@@ -77,6 +81,7 @@ export class WithdrawalService {
     private readonly approvals: ApprovalsService,
     private readonly balances: WithdrawalBalanceService,
     private readonly processor: WithdrawalProcessor,
+    private readonly risk: RiskReviewService,
   ) {}
 
   async enter(
@@ -210,6 +215,8 @@ export class WithdrawalService {
         throw lost();
       }
       await insertWithdrawal(tx, order);
+      // The risk review is written with the order: it is not sent until that review approves it.
+      await this.risk.open(tx, { kind: 'WITHDRAWAL', withdrawalId: order.withdrawalId });
       await this.recordEntered(tx, actor, order);
       await deleteLockByToken(tx, sessionToken);
       return { row: await findWithdrawalById(tx, order.withdrawalId), created: true };
@@ -257,12 +264,53 @@ export class WithdrawalService {
       approvedBy: approver.userId,
     };
     await insertWithdrawal(tx, order);
+    await this.risk.open(tx, { kind: 'WITHDRAWAL', withdrawalId: order.withdrawalId });
     await this.recordEntered(
       tx,
       { userId: request.requested_by, requestId: `approval-${request.request_id}` },
       order,
     );
     return { withdrawalId: order.withdrawalId };
+  }
+
+  /**
+   * Cancels an order the risk review stopped (rejected or timed out) before anything was sent.
+   *
+   * The order stayed PENDING with its reservation held so that a re-review or a local release had
+   * somewhere to land. Cancelling is the way out when neither is wanted: it ends the order and
+   * frees the reservation. Refused for an order the risk review has not stopped: that one is
+   * simply waiting, and cancelling it would be a different decision.
+   */
+  async cancelPending(withdrawalId: string, reason: string, actor: AuditActor): Promise<void> {
+    const text = reason.trim();
+    if (text.length < 5) {
+      throw new ApiError(400, 'REASON_REQUIRED', 'Say why the order is cancelled, in at least five characters.');
+    }
+    const userId = actor.userId;
+    if (!userId) throw new ApiError(401, 'NOT_SIGNED_IN', 'Please sign in.');
+    await withTx(this.db, async (tx) => {
+      const order = await lockForCancel(tx, withdrawalId);
+      if (!order) throw new ApiError(404, 'WITHDRAWAL_NOT_FOUND', 'No such withdrawal.');
+      if (order.status !== 'PENDING') {
+        throw new ApiError(409, 'CANCEL_NOT_ALLOWED', `This withdrawal is ${order.status}, not PENDING.`);
+      }
+      if (order.reviewStatus !== 'REJECTED' && order.reviewStatus !== 'TIMEOUT') {
+        throw new ApiError(
+          409,
+          'CANCEL_NOT_ALLOWED',
+          'Only a withdrawal the risk review rejected or timed out can be cancelled.',
+        );
+      }
+      await cancelPendingOrder(tx, withdrawalId, userId, `Cancelled after the risk review: ${text}`, text);
+      await addHistory(tx, withdrawalId, 'PENDING', 'FAILED', userId, `Cancelled: ${text}`);
+      await this.audit.record(tx, {
+        actor,
+        eventType: 'WITHDRAWAL_CANCELLED',
+        objectTable: 'stp.withdrawal_transaction',
+        objectId: withdrawalId,
+        detail: { reviewStatus: order.reviewStatus, reason: text },
+      });
+    });
   }
 
   async list(filter: WithdrawalFilter): Promise<WithdrawalListResponse> {

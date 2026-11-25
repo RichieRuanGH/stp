@@ -27,7 +27,7 @@ import { CurrentSession } from '../auth/current-session.decorator';
 import { RequirePermission } from '../auth/permissions.guard';
 import { actorOf } from '../customers/customers.controller';
 import { ManualWithdrawalDto } from './manual-withdrawal.dto';
-import { ListWithdrawalsQuery, ResolveWithdrawalDto } from './withdrawal-query.dto';
+import { CancelWithdrawalDto, ListWithdrawalsQuery, ResolveWithdrawalDto } from './withdrawal-query.dto';
 import {
   WithdrawalDetailResponse,
   WithdrawalEnteredResponse,
@@ -127,6 +127,7 @@ export class WithdrawalsController {
       status: q.status,
       customerId: q.customerId,
       search: q.search,
+      riskState: q.riskState,
       limit: q.limit ?? 50,
       offset: q.offset ?? 0,
     });
@@ -174,5 +175,32 @@ export class WithdrawalsController {
     @Req() req: Request,
   ): Promise<WithdrawalResponse> {
     return this.withdrawals.resolve(id, body, actorOf(session, req));
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @RequirePermission('WITHDRAWAL_RESOLVE')
+  @ApiOperation({
+    operationId: 'cancelWithdrawal',
+    summary: 'Cancel a withdrawal the risk review stopped',
+    description:
+      'Requires `WITHDRAWAL_RESOLVE`. For a `PENDING` order whose risk review was rejected or timed out ' +
+      '(it stays `PENDING`, reservation held, so a re-review or a local release has somewhere to land). ' +
+      'Ends it as `FAILED` and releases the reservation. Nothing was sent, and nothing is. A reason of ' +
+      'at least five characters is required.',
+  })
+  @ApiErrors({
+    ...SIGNED_IN_ERRORS,
+    ...VALIDATION_ERROR,
+    404: '`WITHDRAWAL_NOT_FOUND`',
+    409: '`CANCEL_NOT_ALLOWED`: not pending, or the risk review has not stopped it.',
+  })
+  async cancel(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CancelWithdrawalDto,
+    @CurrentSession() session: ActiveSession,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.withdrawals.cancelPending(id, body.reason, actorOf(session, req));
   }
 }

@@ -6,6 +6,7 @@ import {
 import type { WithdrawalDetail as Detail } from '../../api/types';
 import { useAuth } from '../../app/auth-state';
 import { useT } from '../../app/lang-state';
+import { RiskPanel } from '../../components/RiskPanel';
 import { ResolveWithdrawalForm } from './ResolveWithdrawalForm';
 
 const COPY = {
@@ -101,6 +102,8 @@ export function WithdrawalDetailBody({
             )
           : null}
       </dl>
+
+      <RiskPanel kind="withdrawal" id={w.withdrawalId} onActed={() => onResolved()} />
 
       <h3 className="ptitle">{t(COPY.history)}</h3>
       <ol className="hist">

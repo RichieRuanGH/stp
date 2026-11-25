@@ -101,6 +101,26 @@ const REASON_INFO: Record<WaitingConfirmReason, readonly [Bilingual, Bilingual]>
       zh: '按答复修正后重试；如果可能已入账，先到 Integral 核对',
     },
   ],
+  RISK_REJECTED: [
+    {
+      en: 'The external risk review refused this deposit, so it was not credited. The risk panel shows the reason.',
+      zh: '外部风控审核拒绝了这笔入金，因此未入账。风控面板中显示了原因。',
+    },
+    {
+      en: 'Request a re-review if the policy allows it, or mark the deposit failed',
+      zh: '如果策略允许，申请复审；否则标记入金失败',
+    },
+  ],
+  RISK_TIMEOUT: [
+    {
+      en: 'The external risk review did not answer in time, so the deposit was not credited.',
+      zh: '外部风控审核没有在规定时间内答复，因此未入账。',
+    },
+    {
+      en: 'Request a re-review, release it locally with a second person, or mark it failed',
+      zh: '申请复审、由两个人在本地放行，或标记失败',
+    },
+  ],
   OTHER: [
     {
       en: 'Something outside the usual cases stopped this deposit. The note says what.',
@@ -116,6 +136,8 @@ const REASON_CLASS: Record<WaitingConfirmReason, string> = {
   MULTIPLE_CUSTOMERS: 'r-mul',
   CUSTOMER_SUSPENDED: 'r-sus',
   ROOROO_DEPOSIT_FAILED: 'r-rdf',
+  RISK_REJECTED: 'r-rdf',
+  RISK_TIMEOUT: 'r-rdf',
   OTHER: 'r-oth',
 };
 

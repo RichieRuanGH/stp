@@ -8,6 +8,7 @@ import {
 } from '@stp/rooroo-ex-client';
 import { sql } from 'kysely';
 import {
+  approveDepositReview,
   closeTestDatabase,
   createTestCustomer,
   createTestWhitelistEntry,
@@ -34,6 +35,7 @@ import type { DepositProcessor } from './deposit-processor';
 import type { ApprovalsService } from '../iam/approvals/approvals.service';
 import { ResolveService } from './resolve.service';
 import { StatusService } from './status.service';
+import { RiskReviewService } from '../risk-core/risk-review.service';
 
 /**
  * Crediting against the mock RooRooEx, on a real database: the paths where money can be lost or
@@ -44,7 +46,8 @@ const db = testDatabase();
 const audit = new AuditService();
 const status = new StatusService(audit);
 const intake = new IntakeService(new RawMessageService(audit), audit, [new ManualAdaptor()]);
-const engine = new MatchEngineService(db, status, audit);
+const risk = new RiskReviewService();
+const engine = new MatchEngineService(db, status, audit, risk);
 // Only matching and mark-failed are exercised here, so the credit step and the immediate
 // processor are not reached; `kick` is the fire-and-forget start of crediting after a match.
 const resolve = new ResolveService(
@@ -56,6 +59,7 @@ const resolve = new ResolveService(
   testConfig(),
   // No approval is asked for in these tests: every kind of change applies at once.
   { isRequired: () => Promise.resolve(false) } as unknown as ApprovalsService,
+  risk,
 );
 
 let scenario: MockScenario = 'success';
@@ -83,7 +87,7 @@ const ledgerBalances = {
     return { organisations: 0, accounts: 0, balances: 0, failures: [] };
   },
 } as unknown as LedgerBalanceService;
-const crediting = new CreditingService(db, mockClient, config, status, audit, lookup, ledgerBalances);
+const crediting = new CreditingService(db, mockClient, config, status, audit, lookup, ledgerBalances, risk);
 const operator = () => ({ userId: DEV_OPERATOR_ID, requestId: uniqueId('op') });
 
 /**
@@ -138,6 +142,8 @@ async function matchedDeposit(label: string): Promise<string> {
   for (let i = 0; i < 50; i++) {
     if ((await engine.runOnce(uniqueId('match'), { batchSize: 200 })).claimed === 0) break;
   }
+  // These tests are about what happens after the risk gate: the risk party has approved it.
+  await approveDepositReview(result.txnId);
   return result.txnId;
 }
 
@@ -501,6 +507,7 @@ describe('CreditingService', () => {
       audit,
       lookup,
       ledgerBalances,
+      risk,
     );
 
     const first = await matchedDeposit('cr-collide-1');

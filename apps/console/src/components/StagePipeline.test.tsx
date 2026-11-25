@@ -1,3 +1,4 @@
+import { WAITING_CONFIRM_REASONS } from '@stp/shared';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -99,13 +100,15 @@ describe('StagePipeline', () => {
     expect(onPick).toHaveBeenLastCalledWith('all');
   });
 
-  it('renders the five Waiting Confirm reason chips and reports a pick', async () => {
+  it('renders one Waiting Confirm reason chip for each reason and reports a pick', async () => {
     const onPickReason = vi.fn();
     const user = userEvent.setup();
     const { container } = wrap(
       <StagePipeline counts={ZERO} active="all" onPick={() => {}} onPickReason={onPickReason} />,
     );
-    expect(container.querySelectorAll('.waitsubs .chip')).toHaveLength(5);
+    expect(container.querySelectorAll('.waitsubs .chip')).toHaveLength(
+      WAITING_CONFIRM_REASONS.length,
+    );
     await user.click(screen.getByRole('button', { name: /Customer not matched/ }));
     expect(onPickReason).toHaveBeenCalledWith('NO_CUSTOMER_MATCH');
   });

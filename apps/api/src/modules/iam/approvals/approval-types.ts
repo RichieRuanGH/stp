@@ -16,6 +16,7 @@ export const REQUEST_TYPES = [
   'CREDENTIAL_RESET',
   'MANUAL_ENTRY',
   'WITHDRAWAL_ENTRY',
+  'RISK_OVERRIDE',
 ] as const;
 
 export type RequestType = (typeof REQUEST_TYPES)[number];

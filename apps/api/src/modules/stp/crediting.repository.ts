@@ -70,6 +70,23 @@ export async function lockCreditCandidates(
     join customer.customer c on c.customer_id = d.customer_id
     where d.status = 'PROCESSING'
       and d.customer_id is not null
+      -- The risk gate: nothing is sent without an approval of exactly this instruction. A customer
+      -- with no complete ledger cannot be reviewed, and crediting refuses such a deposit before
+      -- sending anything, so it passes through to that refusal.
+      and (
+        c.ledger_provider is null or c.ledger_cpty_org is null or c.ledger_cpty_account is null
+        or exists (
+          select 1 from risk.risk_review r
+          where r.deposit_txn_id = d.txn_id
+            and r.status = 'APPROVED'
+            and r.direction = 'CREDIT'
+            and r.customer_id = d.customer_id
+            and r.currency = d.currency
+            and r.amount = d.amount
+            and r.external_transaction_id = d.provider_txn_id
+            and r.ledger_provider = c.ledger_provider
+            and r.ledger_cpty_org = c.ledger_cpty_org
+            and r.ledger_cpty_account = c.ledger_cpty_account))
       and d.retry_count = (
         select count(*) from stp.rooroo_call_log l
         where l.txn_id = d.txn_id and l.call_type = 'CREATE_DEPOSIT')

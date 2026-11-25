@@ -630,6 +630,28 @@ export const NAV: readonly NavGroup[] = [
         ],
       },
       {
+        id: 'risk-settings',
+        route: '/admin/risk',
+        title: b('Risk review settings', '风控审核设置'),
+        icon: 'lock',
+        scope: 'cur',
+        inSprint: true,
+        roles: ADMIN,
+        perm: b(
+          'Needs risk review permission to read, and to manage it to change',
+          '需要风控审核查看权限才能阅读，需要管理权限才能修改',
+        ),
+        purpose: b(
+          'How long the external risk party has to answer, and what can be done when it does not.',
+          '外部风控方的应答时限，以及它没有答复时可以怎么办。',
+        ),
+        parts: [
+          b('Answer time for deposits and withdrawals', '入金和出金的应答时限'),
+          b('Allow re-review', '是否允许复审'),
+          b('Timeouts needed before a local release', '本地放行前所需的超时次数'),
+        ],
+      },
+      {
         id: 'audit',
         route: '/admin/audit',
         title: b('Audit log', '审计日志'),

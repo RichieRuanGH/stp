@@ -16,6 +16,7 @@ if [[ -f "$REPO_ROOT/.env" ]]; then
         export "$key=$value" ;;
       # RooRooEx settings pass through under the API's own names (STP_ROOROO_EX_X -> ROOROO_EX_X).
       # Empty ones are left unset, so the API's defaults apply instead of an invalid "".
+      STP_RISK_MODE|STP_RISK_JOBS_ENABLED|STP_RISK_MOCK_SCENARIO) if [[ -n "$value" ]]; then export "${key#STP_}=$value"; fi ;;
       STP_ROOROO_EX_*) if [[ -n "$value" ]]; then export "${key#STP_}=$value"; fi ;;
       # Webhook signing keys of any channel (STP_WEBHOOK_SECRET, STP_WEBHOOK_SECRET_<CODE>) and Zai
       # settings (webhook key, API credentials and addresses) pass through under the API's own

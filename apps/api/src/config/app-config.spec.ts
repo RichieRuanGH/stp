@@ -254,3 +254,35 @@ describe('loadConfig: webhooks', () => {
     }
   });
 });
+
+describe('loadConfig: the external risk review', () => {
+  it('waits for the real risk party unless told otherwise', () => {
+    expect(loadConfig(VALID).riskMode).toBe('live');
+    expect(loadConfig(VALID).riskMockScenario).toBe('approve');
+  });
+
+  it('allows the stand-in risk party outside production', () => {
+    expect(loadConfig({ ...VALID, NODE_ENV: 'development', RISK_MODE: 'mock' }).riskMode).toBe('mock');
+    expect(loadConfig({ ...VALID, NODE_ENV: 'test', RISK_MODE: 'mock' }).riskMode).toBe('mock');
+  });
+
+  it('refuses to start with the stand-in risk party in production, and names the variable', () => {
+    // One bad deploy would otherwise approve every deposit and withdrawal by itself.
+    expect(() => loadConfig({ ...VALID, NODE_ENV: 'production', RISK_MODE: 'mock' })).toThrow(/RISK_MODE/);
+    expect(loadConfig({ ...VALID, NODE_ENV: 'production', RISK_MODE: 'live' }).riskMode).toBe('live');
+  });
+
+  it('runs its jobs outside tests by default, and only when asked inside them', () => {
+    expect(loadConfig({ ...VALID, NODE_ENV: 'test' }).riskJobsEnabled).toBe(false);
+    expect(loadConfig({ ...VALID, NODE_ENV: 'development' }).riskJobsEnabled).toBe(true);
+    expect(loadConfig({ ...VALID, NODE_ENV: 'test', RISK_JOBS_ENABLED: 'true' }).riskJobsEnabled).toBe(true);
+    expect(loadConfig({ ...VALID, NODE_ENV: 'development', RISK_JOBS_ENABLED: 'false' }).riskJobsEnabled).toBe(
+      false,
+    );
+  });
+
+  it('refuses an unknown scenario or a flag that is not true or false', () => {
+    expect(() => loadConfig({ ...VALID, RISK_MOCK_SCENARIO: 'maybe' })).toThrow(/RISK_MOCK_SCENARIO/);
+    expect(() => loadConfig({ ...VALID, RISK_JOBS_ENABLED: 'yes' })).toThrow(/RISK_JOBS_ENABLED/);
+  });
+});

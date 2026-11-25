@@ -457,6 +457,161 @@ export interface RawRawMessage {
   source_address: string;
 }
 
+export interface RiskCompletionAckInbox {
+  ack: string;
+  inbox_id: Generated<Int8>;
+  processed_at: Timestamp | null;
+  processing_state: Generated<string>;
+  reason: string | null;
+  received_at: Generated<Timestamp>;
+  report_hash: string;
+  report_id: string | null;
+  request_no: string;
+  result: string | null;
+  vendor_event_id: string;
+}
+
+export interface RiskCompletionReport {
+  ack_note: string | null;
+  ack_state: Generated<string>;
+  acked_at: Timestamp | null;
+  amount: Numeric;
+  completed_at: Timestamp;
+  confirm_source: string;
+  created_at: Generated<Timestamp>;
+  currency: string;
+  customer_id: string;
+  deposit_txn_id: string | null;
+  direction: string;
+  external_transaction_id: string;
+  ledger_cpty_account: string;
+  ledger_cpty_org: string;
+  ledger_provider: string;
+  report_hash: string;
+  report_id: string;
+  report_payload: Json;
+  request_no: string;
+  review_id: string;
+  rooroo_transaction_id: string | null;
+  withdrawal_id: string | null;
+}
+
+export interface RiskDictDecisionSource {
+  code: string;
+  description: string;
+  name: string;
+  sort_order: number;
+}
+
+export interface RiskDictInboxResult {
+  code: string;
+  description: string;
+  name: string;
+  sort_order: number;
+}
+
+export interface RiskDictRiskStatus {
+  code: string;
+  description: string;
+  name: string;
+  sort_order: number;
+}
+
+export interface RiskReviewDecisionInbox {
+  decision: string;
+  inbox_id: Generated<Int8>;
+  payload_hash: string;
+  processed_at: Timestamp | null;
+  processing_state: Generated<string>;
+  reason: string | null;
+  received_at: Generated<Timestamp>;
+  request_no: string;
+  result: string | null;
+  review_id: string | null;
+  vendor_event_id: string;
+  vendor_ref: string | null;
+}
+
+export interface RiskRiskPolicy {
+  completion_ack_overdue_minutes: Generated<number>;
+  enabled: Generated<boolean>;
+  override_min_timeouts: Generated<number>;
+  policy_id: number;
+  re_review_enabled: Generated<boolean>;
+  timeout_minutes_deposit: Generated<number>;
+  timeout_minutes_withdrawal: Generated<number>;
+  updated_at: Generated<Timestamp>;
+  updated_by: string;
+}
+
+export interface RiskRiskReview {
+  amount: Numeric;
+  approval_request_id: string | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  currency: string;
+  customer_id: string;
+  decided_at: Timestamp | null;
+  decision_reason: string | null;
+  decision_source: string | null;
+  deposit_txn_id: string | null;
+  direction: string;
+  expires_at: Timestamp;
+  external_transaction_id: string;
+  ledger_cpty_account: string;
+  ledger_cpty_org: string;
+  ledger_provider: string;
+  payload: Json;
+  payload_hash: string;
+  previous_review_id: string | null;
+  request_no: string;
+  review_id: string;
+  status: string;
+  vendor_ref: string | null;
+  withdrawal_id: string | null;
+}
+
+export interface RiskVCompletionAckResult {
+  processed_at: Timestamp | null;
+  processing_state: string | null;
+  received_at: Timestamp | null;
+  request_no: string | null;
+  result: string | null;
+  vendor_event_id: string | null;
+}
+
+export interface RiskVCompletionReport {
+  amount: Numeric | null;
+  completed_at: Timestamp | null;
+  confirm_source: string | null;
+  currency: string | null;
+  direction: string | null;
+  external_transaction_id: string | null;
+  report_hash: string | null;
+  report_payload: Json | null;
+  request_no: string | null;
+  rooroo_transaction_id: string | null;
+}
+
+export interface RiskVInboxResult {
+  processed_at: Timestamp | null;
+  processing_state: string | null;
+  received_at: Timestamp | null;
+  request_no: string | null;
+  result: string | null;
+  vendor_event_id: string | null;
+}
+
+export interface RiskVOpenReview {
+  created_at: Timestamp | null;
+  direction: string | null;
+  expires_at: Timestamp | null;
+  payload: Json | null;
+  payload_hash: string | null;
+  request_no: string | null;
+  resubmission_of: string | null;
+}
+
 export interface StpChannel {
   channel_code: string;
   channel_name: string;
@@ -906,6 +1061,18 @@ export interface DB {
   "raw.dict_adaptor_result": RawDictAdaptorResult;
   "raw.dict_error_resolution": RawDictErrorResolution;
   "raw.raw_message": RawRawMessage;
+  "risk.completion_ack_inbox": RiskCompletionAckInbox;
+  "risk.completion_report": RiskCompletionReport;
+  "risk.dict_decision_source": RiskDictDecisionSource;
+  "risk.dict_inbox_result": RiskDictInboxResult;
+  "risk.dict_risk_status": RiskDictRiskStatus;
+  "risk.review_decision_inbox": RiskReviewDecisionInbox;
+  "risk.risk_policy": RiskRiskPolicy;
+  "risk.risk_review": RiskRiskReview;
+  "risk.v_completion_ack_result": RiskVCompletionAckResult;
+  "risk.v_completion_report": RiskVCompletionReport;
+  "risk.v_inbox_result": RiskVInboxResult;
+  "risk.v_open_review": RiskVOpenReview;
   "stp.channel": StpChannel;
   "stp.channel_rail": StpChannelRail;
   "stp.channel_source": StpChannelSource;

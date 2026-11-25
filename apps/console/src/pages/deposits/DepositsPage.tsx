@@ -1,3 +1,4 @@
+import { isRiskState, RISK_STATE_OPTIONS } from '../../api/risk';
 import {
   REASON_LABEL,
   STATUS_LABEL,
@@ -45,6 +46,7 @@ const COPY = {
     zh: '交易号、付款方、Reference、客户',
   },
   channel: { en: 'Channel', zh: '渠道' },
+  risk: { en: 'Risk review', zh: '风控审核' },
   type: { en: 'Type', zh: '类型' },
   all: { en: 'All', zh: '全部' },
   fiat: { en: 'Fiat', zh: '法币' },
@@ -108,6 +110,8 @@ export function DepositsPage() {
   const channel = params.get('channel') ?? '';
   const rawKind = params.get('kind');
   const kind: DepositKind | '' = rawKind === 'FIAT' || rawKind === 'CRYPTO' ? rawKind : '';
+  const rawRisk = params.get('risk');
+  const riskState = isRiskState(rawRisk) ? rawRisk : '';
 
   const setParam = (updates: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -119,11 +123,22 @@ export function DepositsPage() {
   };
 
   // A new filter starts again from the first page.
-  const paging = usePaging(JSON.stringify([stage, reason, search, channel, kind]));
+  const paging = usePaging(JSON.stringify([stage, reason, search, channel, kind, riskState]));
   const query = useQuery({
-    queryKey: ['deposits', { stage, reason, search, channel, kind, offset: paging.offset }],
+    queryKey: [
+      'deposits',
+      { stage, reason, search, channel, kind, riskState, offset: paging.offset },
+    ],
     queryFn: () =>
-      listDeposits({ status: stage, reason, search, channel, kind, offset: paging.offset }),
+      listDeposits({
+        status: stage,
+        reason,
+        search,
+        channel,
+        kind,
+        ...(riskState ? { riskState } : {}),
+        offset: paging.offset,
+      }),
   });
 
   /**
@@ -306,6 +321,17 @@ export function DepositsPage() {
               <option value="">{t(COPY.all)}</option>
               <option value="FIAT">{t(COPY.fiat)}</option>
               <option value="CRYPTO">{t(COPY.crypto)}</option>
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="frs">{t(COPY.risk)}</label>
+            <select id="frs" value={riskState} onChange={(e) => setParam({ risk: e.target.value })}>
+              <option value="">{t(COPY.all)}</option>
+              {RISK_STATE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {t(o.label)}
+                </option>
+              ))}
             </select>
           </div>
           <span className="meta">

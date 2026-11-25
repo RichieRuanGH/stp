@@ -40,6 +40,8 @@ export type WaitingConfirmReason =
   | 'MULTIPLE_CUSTOMERS'
   | 'CUSTOMER_SUSPENDED'
   | 'ROOROO_DEPOSIT_FAILED'
+  | 'RISK_REJECTED'
+  | 'RISK_TIMEOUT'
   | 'OTHER';
 
 export const WAITING_CONFIRM_REASONS = [
@@ -47,6 +49,8 @@ export const WAITING_CONFIRM_REASONS = [
   'MULTIPLE_CUSTOMERS',
   'CUSTOMER_SUSPENDED',
   'ROOROO_DEPOSIT_FAILED',
+  'RISK_REJECTED',
+  'RISK_TIMEOUT',
   'OTHER',
 ] as const satisfies readonly WaitingConfirmReason[];
 
@@ -56,5 +60,7 @@ export const REASON_LABEL: Record<WaitingConfirmReason, Bilingual> = {
   MULTIPLE_CUSTOMERS: b('More than one customer', '匹配到多个客户'),
   CUSTOMER_SUSPENDED: b('Customer suspended or closed', '客户已暂停或关闭'),
   ROOROO_DEPOSIT_FAILED: b('RooRoo deposit failed', 'RooRoo 入账失败'),
+  RISK_REJECTED: b('Risk rejected', '风控拒绝'),
+  RISK_TIMEOUT: b('Risk timed out', '风控超时'),
   OTHER: b('Other', '其他'),
 };

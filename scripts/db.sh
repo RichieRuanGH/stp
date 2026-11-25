@@ -21,7 +21,7 @@ if [[ -f "$REPO_ROOT/.env" ]]; then
   while IFS='=' read -r key value; do
     value="${value%$'\r'}"
     case "$key" in
-      STP_DB_PASSWORD|STP_DATABASE_URL|STP_DATABASE_URL_TEST|STP_AUTH_PEPPER) export "$key=$value" ;;
+      STP_DB_PASSWORD|STP_DATABASE_URL|STP_DATABASE_URL_TEST|STP_AUTH_PEPPER|STP_RISK_VENDOR_PASSWORD) export "$key=$value" ;;
     esac
   done < "$REPO_ROOT/.env"
 fi
@@ -52,8 +52,22 @@ case "${1:-}" in
     [[ -n "${STP_DB_PASSWORD:-}" ]] || die "STP_DB_PASSWORD is not set in $REPO_ROOT/.env"
     # Bootstrap needs a superuser; balance_ops_user is one. It only CREATEs the new role and
     # databases and revokes PUBLIC on them — the old databases are not touched.
+    # The risk party's role is NOLOGIN unless STP_RISK_VENDOR_PASSWORD is set (see create-databases.sql).
+    risk_args=()
+    [[ -n "${STP_RISK_VENDOR_PASSWORD:-}" ]] && risk_args=(-v "risk_vendor_password=$STP_RISK_VENDOR_PASSWORD")
     docker exec -i "$PG_CONTAINER" psql -U balance_ops_user -d postgres \
-      -v ON_ERROR_STOP=1 -v "stp_password=$STP_DB_PASSWORD" -f - < "$STP_DIR/db/create-databases.sql"
+      -v ON_ERROR_STOP=1 -v "stp_password=$STP_DB_PASSWORD" ${risk_args[@]+"${risk_args[@]}"} \
+      -f - < "$STP_DIR/db/create-databases.sql"
+    ;;
+  risk-grants)
+    # Re-runs the risk party's grants in both databases. Needed only when the role was created
+    # after the risk migration ran; the migration grants by itself when the role already exists.
+    require_container
+    for db in stp_db stp_db_test; do
+      echo "--- granting risk_vendor access in $db"
+      docker exec -i "$PG_CONTAINER" psql -U stp_user -d "$db" -v ON_ERROR_STOP=1 \
+        -c "SELECT risk.grant_vendor_access('risk_vendor')"
+    done
     ;;
   migrate)
     require_container
@@ -96,7 +110,7 @@ case "${1:-}" in
     [[ "$STP_DATABASE_URL_TEST" == *"/stp_db_test?"* || "$STP_DATABASE_URL_TEST" == *"/stp_db_test" ]] \
       || die "db.sh reset-test only runs against stp_db_test"
     docker exec -i "$PG_CONTAINER" psql -U stp_user -d stp_db_test -v ON_ERROR_STOP=1 \
-      -c "DROP SCHEMA IF EXISTS raw, stp, customer, iam, audit CASCADE; DROP TABLE IF EXISTS public.schema_migrations;"
+      -c "DROP SCHEMA IF EXISTS raw, stp, customer, iam, audit, risk CASCADE; DROP TABLE IF EXISTS public.schema_migrations;"
     dbmate "$STP_DATABASE_URL_TEST" up
     docker exec -i "$PG_CONTAINER" psql -U stp_user -d stp_db_test -v ON_ERROR_STOP=1 \
       -f - < "$STP_DIR/db/seed/dev-seed.sql"
@@ -124,6 +138,6 @@ case "${1:-}" in
     docker exec -it "$PG_CONTAINER" psql -U stp_user -d "${2:-stp_db}"
     ;;
   *)
-    die "usage: db.sh {create|migrate|status|rollback|seed|demo|reset-test|types|psql [db]}"
+    die "usage: db.sh {create|risk-grants|migrate|status|rollback|seed|demo|reset-test|types|psql [db]}"
     ;;
 esac

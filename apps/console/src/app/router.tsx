@@ -12,6 +12,7 @@ import { ManualEntryPage } from '../pages/manual/ManualEntryPage';
 import { NotFoundPage } from '../pages/not-found/NotFoundPage';
 import { ChangePasswordPage } from '../pages/password/ChangePasswordPage';
 import { AccessPolicyPage } from '../pages/policy/AccessPolicyPage';
+import { RiskPolicyPage } from '../pages/risk/RiskPolicyPage';
 import { RolesPage } from '../pages/roles/RolesPage';
 import { RooRooConnectionPage } from '../pages/rooroo/RooRooConnectionPage';
 import { UsersPage } from '../pages/users/UsersPage';
@@ -43,6 +44,7 @@ const PAGES: Readonly<Record<string, ReactNode>> = {
   'zai-accounts': <ZaiAccountsPage />,
   'zai-playground': <ZaiPlaygroundPage />,
   rooroo: <RooRooConnectionPage />,
+  'risk-settings': <RiskPolicyPage />,
   'wd-manual': <WithdrawalEntryPage />,
   'wd-tx': <WithdrawalsPage />,
   approvals: <ApprovalsPage />,

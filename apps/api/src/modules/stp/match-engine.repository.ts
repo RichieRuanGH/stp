@@ -50,7 +50,12 @@ export async function claimDeposits(
     where (status = 'NEW'
        or (status = 'PROCESSING'
            and retry_count = 0
-           and claimed_at < now() - make_interval(mins => ${opts.leaseMinutes})))
+           and claimed_at < now() - make_interval(mins => ${opts.leaseMinutes})
+           -- A deposit waiting on, or decided by, the risk review is not a dead run's leftover: re-matching
+           -- it would open a fresh review and quietly undo a rejection.
+           and not exists (
+             select 1 from risk.risk_review r
+             where r.deposit_txn_id = txn_id and r.status <> 'SUPERSEDED')))
        ${only}
     order by created_at
     limit ${opts.batchSize}

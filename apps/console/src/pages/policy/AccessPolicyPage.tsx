@@ -56,8 +56,8 @@ const COPY = {
   saved: { en: 'Saved.', zh: '已保存。' },
   approvalsTitle: { en: 'Approval Setting', zh: '审批设置' },
   approvalsNote: {
-    en: 'Dual approval: the change is asked for, and a different person with the approve permission makes it. Log only: it applies at once and is logged. Requests already waiting are not affected by a switch. With a kind on log only, one person can do it alone, so it is logged under their name.',
-    zh: '双人审批：先提出申请，由另一位有审批权限的人批准后才生效。只记日志：立即生效并记录。切换不影响已在等待的请求。设为只记日志后，一个人即可单独完成该类变更，并以其名义记入日志。',
+    en: 'Dual approval: the change is asked for, and a different person with the approve permission makes it. Log only: it applies at once and is logged. Requests already waiting are not affected by a switch. With a kind on log only, one person can do it alone, so it is logged under their name. Exception: Local risk release always needs two people; its switch only decides whether that path exists (Always or Off).',
+    zh: '双人审批：先提出申请，由另一位有审批权限的人批准后才生效。只记日志：立即生效并记录。切换不影响已在等待的请求。设为只记日志后，一个人即可单独完成该类变更，并以其名义记入日志。例外：“Local risk release”（风控超时后的本地放行）永远需要两个人，这一行的开关只决定这条路径是否可用（始终可用 / 已关闭）。',
   },
   dual: { en: 'Dual approval', zh: '双人审批' },
   logOnly: { en: 'Log only', zh: '只记日志' },
@@ -71,6 +71,18 @@ const COPY = {
   toLogQ: {
     en: 'From now on this change applies at once, without a second person.',
     zh: '之后这类变更将立即生效，不再需要第二个人。',
+  },
+  releaseOn: { en: 'Always', zh: '始终可用' },
+  releaseOff: { en: 'Off', zh: '已关闭' },
+  releaseTurnOff: { en: 'Turn off', zh: '关闭' },
+  releaseTurnOn: { en: 'Turn on', zh: '开启' },
+  releaseOffQ: {
+    en: 'From now on a risk review that timed out can no longer be released locally, and a request already waiting fails when it is approved. Timed-out items can only be sent for review again, marked failed or cancelled.',
+    zh: '之后风控审核超时的单子不能再走本地放行；已在等待的申请批准时会失败。超时的单子只能再次送审、标记失败或取消。',
+  },
+  releaseOnQ: {
+    en: 'From now on a risk review that timed out can be released locally. A different person with the approve permission is still always needed.',
+    zh: '之后风控审核超时的单子可以走本地放行，仍然始终需要另一位有批准权限的人。',
   },
   failedTo: { en: 'Could not do that:', zh: '操作失败：' },
 } as const satisfies Record<string, Bilingual>;
@@ -229,6 +241,30 @@ function ApprovalRow({ row }: { readonly row: ApprovalPolicyItem }) {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['approval-policy'] }),
   });
   const dual = row.mode === 'DUAL_APPROVAL';
+  // A local release of a risk review is never done by one person, so its switch is not "who must
+  // approve" but whether the local path exists at all: on ("Always") by default, or off.
+  const release = row.requestType === 'RISK_OVERRIDE';
+  const modeLabel = release
+    ? dual
+      ? COPY.releaseOn
+      : COPY.releaseOff
+    : dual
+      ? COPY.dual
+      : COPY.logOnly;
+  const buttonLabel = release
+    ? dual
+      ? COPY.releaseTurnOff
+      : COPY.releaseTurnOn
+    : dual
+      ? COPY.toLog
+      : COPY.toDual;
+  const question = release
+    ? dual
+      ? COPY.releaseOffQ
+      : COPY.releaseOnQ
+    : dual
+      ? COPY.toLogQ
+      : COPY.toDualQ;
   return (
     <div className="policy-row">
       <span>
@@ -236,16 +272,14 @@ function ApprovalRow({ row }: { readonly row: ApprovalPolicyItem }) {
         <span className="st-sub">{row.description}</span>
         <Failure error={set.error} />
       </span>
-      <span className={`st policy-mode ${dual ? 's-done' : 's-wait'}`}>
-        {t(dual ? COPY.dual : COPY.logOnly)}
-      </span>
+      <span className={`st policy-mode ${dual ? 's-done' : 's-wait'}`}>{t(modeLabel)}</span>
       {row.locked ? (
         <span className="st-sub policy-switch policy-locked">{t(COPY.locked)}</span>
       ) : (
         <span className="policy-switch">
           <ConfirmButton
-            label={dual ? COPY.toLog : COPY.toDual}
-            question={dual ? COPY.toLogQ : COPY.toDualQ}
+            label={buttonLabel}
+            question={question}
             tone={dual ? 'warn' : 'primary'}
             pending={set.isPending}
             onConfirm={() => set.mutate(dual ? 'LOG_ONLY' : 'DUAL_APPROVAL')}

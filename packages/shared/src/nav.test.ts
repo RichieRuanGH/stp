@@ -17,9 +17,9 @@ describe('navigation inventory', () => {
     ]);
   });
 
-  it('has 28 items: 17 built pages and 11 placeholders', () => {
-    expect(NAV_ITEMS).toHaveLength(28);
-    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(17);
+  it('has 29 items: 18 built pages and 11 placeholders', () => {
+    expect(NAV_ITEMS).toHaveLength(29);
+    expect(NAV_ITEMS.filter((i) => i.inSprint)).toHaveLength(18);
     expect(NAV_ITEMS.filter((i) => !i.inSprint)).toHaveLength(11);
   });
 
@@ -52,6 +52,7 @@ describe('navigation inventory', () => {
       'history-events',
       'manual',
       'policy',
+      'risk-settings',
       'roles',
       'rooroo',
       'users',

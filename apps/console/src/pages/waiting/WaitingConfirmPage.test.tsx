@@ -55,10 +55,10 @@ describe('WaitingConfirmPage', () => {
     expect(container.textContent).not.toMatch(/approval|approves|second operator/i);
   });
 
-  it('offers an All tab plus one tab for each of the five reasons, each with a count', async () => {
+  it('offers an All tab plus one tab for each reason, each with a count', async () => {
     mount();
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs).toHaveLength(6);
+    expect(tabs).toHaveLength(WAITING_CONFIRM_REASONS.length + 1);
     expect(tabs[0]).toHaveTextContent('All');
     for (const reason of WAITING_CONFIRM_REASONS) {
       const tab = screen.getByRole('tab', { name: new RegExp(REASON_LABEL[reason].en) });

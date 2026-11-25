@@ -1,3 +1,4 @@
+import { isRiskState, RISK_STATE_OPTIONS, type RiskState } from '../../api/risk';
 import { WITHDRAWAL_STATUSES, WITHDRAWAL_STATUS_LABEL, type Bilingual } from '@stp/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -20,6 +21,7 @@ const COPY = {
   },
   all: { en: 'All statuses', zh: '全部状态' },
   status: { en: 'Status', zh: '状态' },
+  risk: { en: 'Risk review', zh: '风控审核' },
   search: { en: 'Search', zh: '搜索' },
   searchPh: { en: 'Transaction ID or customer', zh: '交易号或客户' },
   empty: { en: 'No withdrawals yet.', zh: '暂无出金。' },
@@ -48,14 +50,21 @@ export function WithdrawalsPage() {
   const t = useT();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<WithdrawalQuery['status']>('all');
+  const [riskState, setRiskState] = useState<RiskState | ''>('');
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const q = useDebounced(search.trim(), 250);
-  const paging = usePaging(JSON.stringify([status, q]));
+  const paging = usePaging(JSON.stringify([status, q, riskState]));
 
   const list = useQuery({
-    queryKey: ['withdrawals', status, q, paging.offset],
-    queryFn: () => listWithdrawals({ status, search: q, offset: paging.offset }),
+    queryKey: ['withdrawals', status, q, riskState, paging.offset],
+    queryFn: () =>
+      listWithdrawals({
+        status,
+        search: q,
+        ...(riskState ? { riskState } : {}),
+        offset: paging.offset,
+      }),
   });
   const detail = useQuery({
     queryKey: ['withdrawal', openId],
@@ -98,6 +107,21 @@ export function WithdrawalsPage() {
             {WITHDRAWAL_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {t(WITHDRAWAL_STATUS_LABEL[s])}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="pickf">
+          <span>{t(COPY.risk)}</span>
+          <select
+            aria-label={t(COPY.risk)}
+            value={riskState}
+            onChange={(e) => setRiskState(isRiskState(e.target.value) ? e.target.value : '')}
+          >
+            <option value="">{t(COPY.all)}</option>
+            {RISK_STATE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {t(o.label)}
               </option>
             ))}
           </select>

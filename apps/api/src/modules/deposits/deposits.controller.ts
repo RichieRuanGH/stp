@@ -223,6 +223,7 @@ export class DepositsController {
       ...(query.reason ? { reason: query.reason } : {}),
       ...(query.search ? { search: query.search } : {}),
       ...(query.channel ? { channel: query.channel } : {}),
+      ...(query.riskState ? { riskState: query.riskState } : {}),
       ...(query.kind ? { kind: query.kind } : {}),
       limit: query.limit ?? 50,
       offset: query.offset ?? 0,

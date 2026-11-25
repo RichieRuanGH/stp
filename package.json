@@ -14,6 +14,7 @@
     "typecheck": "pnpm -r exec tsc --noEmit",
     "test": "pnpm -r test",
     "db:create": "bash scripts/db.sh create",
+    "db:risk-grants": "bash scripts/db.sh risk-grants",
     "db:migrate": "bash scripts/db.sh migrate",
     "db:seed": "bash scripts/db.sh seed",
     "db:reset-test": "bash scripts/db.sh reset-test",

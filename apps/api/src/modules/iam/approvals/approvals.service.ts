@@ -218,6 +218,8 @@ export class ApprovalsService {
         typeof entry === 'object' && entry !== null
           ? (entry as Record<string, unknown>)['transactionId']
           : undefined;
+      // A local release of a risk review names the item it is about in `transaction_id`.
+      const riskTxn = proposed['transaction_id'];
       const target =
         [
           r.customer_name,
@@ -227,6 +229,7 @@ export class ApprovalsService {
           r.role_name,
           typeof proposedName === 'string' ? proposedName : undefined,
           typeof entryTxn === 'string' ? entryTxn : undefined,
+          typeof riskTxn === 'string' ? riskTxn : undefined,
         ]
           .filter((x): x is string => typeof x === 'string' && x !== '')
           .join(' · ') || null;

@@ -79,6 +79,21 @@ const schema = z.object({
     .refine((v) => v === undefined || v === 'true' || v === 'false', "must be 'true' or 'false'"),
 
   /**
+   * The external risk review. `live` waits for the real risk party, which answers through the
+   * inbox tables in the `risk` schema; nothing is released until it does. `mock` runs a stand-in
+   * that answers by itself (see RISK_MOCK_SCENARIO), for development only: it is refused in
+   * production, because one bad deploy would otherwise approve every deposit and withdrawal.
+   */
+  RISK_MODE: z.enum(['mock', 'live']).default('live'),
+  /** What the stand-in risk party does with every review: approve, reject, stay silent, or answer wrongly. */
+  RISK_MOCK_SCENARIO: z.enum(['approve', 'reject', 'silent', 'mismatch']).default('approve'),
+  /** Whether this process runs the risk review's scheduled jobs. Off in tests, as the match engine is. */
+  RISK_JOBS_ENABLED: z
+    .string()
+    .optional()
+    .refine((v) => v === undefined || v === 'true' || v === 'false', "must be 'true' or 'false'"),
+
+  /**
    * Whether `/api/docs` (the OpenAPI document and its reading page) is served.
    *
    * On by default outside production, off in production unless asked for: the document lists
@@ -180,6 +195,9 @@ export interface AppConfig {
   readonly port: number;
   readonly corsOrigin: string;
   readonly matchEngineEnabled: boolean;
+  readonly riskMode: 'mock' | 'live';
+  readonly riskMockScenario: 'approve' | 'reject' | 'silent' | 'mismatch';
+  readonly riskJobsEnabled: boolean;
   readonly apiDocsEnabled: boolean;
   readonly roorooEx: RooRooExConfig;
   readonly webhooks: {
@@ -268,6 +286,15 @@ export const APP_CONFIG = 'APP_CONFIG';
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const result = schema
     .superRefine((v, ctx) => {
+      if (v.NODE_ENV === 'production' && v.RISK_MODE === 'mock') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RISK_MODE'],
+          message: 'mock is for development only and is refused in production: use live',
+        });
+      }
+    })
+    .superRefine((v, ctx) => {
       if (v.ROOROO_EX_MODE !== 'http') return;
       // `http` opens stored secrets, so it needs a key that works, and says so at startup.
       try {
@@ -302,6 +329,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     matchEngineEnabled: d.MATCH_ENGINE_ENABLED
       ? d.MATCH_ENGINE_ENABLED === 'true'
       : d.NODE_ENV !== 'test',
+    riskMode: d.RISK_MODE,
+    riskMockScenario: d.RISK_MOCK_SCENARIO,
+    riskJobsEnabled: d.RISK_JOBS_ENABLED ? d.RISK_JOBS_ENABLED === 'true' : d.NODE_ENV !== 'test',
     apiDocsEnabled: d.API_DOCS_ENABLED
       ? d.API_DOCS_ENABLED === 'true'
       : d.NODE_ENV !== 'production',

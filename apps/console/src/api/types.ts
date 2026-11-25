@@ -1,3 +1,4 @@
+import type { RiskState } from './risk';
 import type { DepositStatus, WaitingConfirmReason } from '@stp/shared';
 
 /**
@@ -71,6 +72,8 @@ export type DepositQuery = {
   readonly search: string;
   readonly channel: string;
   readonly kind: DepositKind | '';
+  /** Only deposits whose risk review is in this state. Absent = no filter. */
+  readonly riskState?: RiskState | '' | undefined;
   /** Rows before the page asked for. Absent = the first page. */
   readonly offset?: number | undefined;
 };
@@ -283,6 +286,8 @@ export type WithdrawalDetail = {
 export type WithdrawalQuery = {
   readonly status: WithdrawalStatus | 'all';
   readonly search: string;
+  /** Only withdrawals whose risk review is in this state. Absent = no filter. */
+  readonly riskState?: RiskState | '' | undefined;
   readonly offset?: number | undefined;
 };
 

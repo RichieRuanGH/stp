@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { CONSOLE_SOURCE, MANUAL_CHANNEL } from '@stp/shared';
 import {
   closeTestDatabase,
@@ -22,12 +23,14 @@ import { IntakeService } from '../raw/intake.service';
 import { RawMessageService } from '../raw/raw-message.service';
 import { MatchEngineService } from './match-engine.service';
 import { StatusService } from './status.service';
+import { RiskReviewService } from '../risk-core/risk-review.service';
 
 const db = testDatabase();
 const audit = new AuditService();
 const intake = new IntakeService(new RawMessageService(audit), audit, [new ManualAdaptor()]);
 const statusService = new StatusService(audit);
-const engine = new MatchEngineService(db, statusService, audit);
+const risk = new RiskReviewService();
+const engine = new MatchEngineService(db, statusService, audit, risk);
 
 beforeAll(async () => {
   await requireDevSeed();
@@ -525,7 +528,7 @@ describe('MatchEngineService: the run itself', () => {
       },
     }) as typeof statusService;
 
-    const flakyEngine = new MatchEngineService(db, flaky, audit);
+    const flakyEngine = new MatchEngineService(db, flaky, audit, risk);
     const summary = await flakyEngine.runOnce(uniqueId('run-errors'), { batchSize: 10 });
 
     expect(thrown).toBe(true);
@@ -569,6 +572,15 @@ describe('MatchEngineService: the run itself', () => {
  * Today there is no crediting, so every matched deposit sits in that shape forever and is
  * re-claimed on every pass. These two tests pin what that costs.
  */
+/**
+ * A run that died after claiming a deposit leaves no review behind (the review is written in the
+ * same transaction as the match). These tests stand in for that run, so the deposit's review is
+ * set aside first: a deposit that HAS a live review is deliberately not taken back (risk gate).
+ */
+const setReviewAside = (txnId: string) =>
+  sql`update risk.risk_review set status = 'SUPERSEDED'
+       where deposit_txn_id = ${txnId}::uuid and status <> 'SUPERSEDED'`.execute(db);
+
 describe('a matched deposit the lease brings back', () => {
   it('is matched again, writing another identical attempt', async () => {
     // Four an hour, for ever, per uncredited deposit — and a MATCH_RUN event reporting them as
@@ -580,6 +592,7 @@ describe('a matched deposit the lease brings back', () => {
     await engine.runOnce(uniqueId('lease-dup-1'));
     expect((await depositRow(txnId)).status).toBe('PROCESSING');
     const first = await attemptsOf(txnId);
+    await setReviewAside(txnId);
 
     // leaseMinutes: 0 makes every claim stale, which is what fifteen minutes of waiting does.
     const second = await engine.runOnce(uniqueId('lease-dup-2'), {
@@ -618,6 +631,7 @@ describe('a matched deposit the lease brings back', () => {
 
     // The account moves away from this customer while the deposit waits to be credited.
     await setTestWhitelistStatus(entryId, 'DISABLED');
+    await setReviewAside(txnId);
 
     const summary = await engine.runOnce(uniqueId('lease-stranded-2'), {
       leaseMinutes: 0,

@@ -11,10 +11,13 @@ import {
   Min,
 } from 'class-validator';
 import { EXTERNAL_TRANSACTION_ID } from '@stp/rooroo-ex-client';
+import { RISK_STATES, type RiskState } from '../risk-core/risk-state-filter';
 
 export class ListWithdrawalsQuery {
   @IsOptional() @IsIn(['PENDING', 'PROCESSING', 'DONE', 'FAILED', 'NEEDS_REVIEW']) status?: string;
   @IsOptional() @IsUUID() customerId?: string;
+  /** Only orders whose risk review is waiting, rejected, timed out, or whose completion report was disputed. */
+  @IsOptional() @IsIn(RISK_STATES) riskState?: RiskState;
   /** Contains, case-insensitive, on the transaction id or the customer's name. */
   @IsOptional() @IsString() @MaxLength(200) search?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
@@ -36,4 +39,10 @@ export class ResolveWithdrawalDto {
     message: 'roorooTransactionId has characters Integral does not use',
   })
   roorooTransactionId?: string;
+}
+
+/** The body of `POST /withdrawals/:id/cancel`. */
+export class CancelWithdrawalDto {
+  /** Why the order is cancelled: at least five characters. */
+  @IsString() @MaxLength(1000) reason!: string;
 }

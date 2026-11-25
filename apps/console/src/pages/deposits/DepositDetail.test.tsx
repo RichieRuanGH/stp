@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Deposit } from '../../api/types';
 import { LangProvider } from '../../app/lang-state';
 import { DepositDetail } from './DepositDetail';
+
+// The risk panel has its own screen and needs a signed-in session; these tests are about the deposit's facts.
+vi.mock('../../components/RiskPanel', () => ({ RiskPanel: () => null }));
 
 /** A manual crypto entry, as `GET /deposits` returns it. */
 const MANUAL_CRYPTO: Deposit = {

@@ -22,6 +22,7 @@ import { useApprovalRequired } from '../../app/use-approval-required';
 import { ApprovalField } from '../../components/ApprovalField';
 import { FormField } from '../../components/FormField';
 import { RequestSentNotice } from '../../components/RequestSentNotice';
+import { RiskPanel } from '../../components/RiskPanel';
 import { MarkFailedForm } from './MarkFailedForm';
 
 const COPY = {
@@ -166,6 +167,10 @@ const COPY = {
   notThere: { en: 'It is not there', zh: '没有找到' },
   sendAgain: { en: 'Send again', zh: '再次发送' },
   submitForApproval: { en: 'Submit for approval', zh: '提交审批' },
+  reReviewed: {
+    en: 'Sent to the risk party again. It will leave this list until they answer.',
+    zh: '已再次交给风控方。在对方答复之前它会离开这个列表。',
+  },
 } as const satisfies Record<string, Bilingual>;
 
 export type ResolvePanelProps = {
@@ -360,6 +365,18 @@ export function ResolvePanel({ deposit, canResolve, onResolved, onChanged }: Res
           onResend={() => retry.mutate(true)}
           onConfirm={(id, reason) => confirm.mutate({ id, ...(reason ? { reason } : {}) })}
           retryButton={retryButton}
+        />
+      ) : null}
+
+      {reason === 'RISK_REJECTED' || reason === 'RISK_TIMEOUT' ? (
+        <RiskPanel
+          kind="deposit"
+          id={deposit.txnId}
+          onActed={(what) => {
+            refresh();
+            if (what === 'RE_REVIEWED') onResolved(COPY.reReviewed);
+            else setRequested(true);
+          }}
         />
       ) : null}
 

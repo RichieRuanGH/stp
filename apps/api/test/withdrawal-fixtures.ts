@@ -20,6 +20,7 @@ import { configureApp } from '../src/main';
 import { AuthService } from '../src/modules/auth/auth.service';
 import { ROOROO_EX_CLIENT } from '../src/modules/rooroo-ex/rooroo-ex.token';
 import {
+  approveWithdrawalReview,
   DEV_ADMIN_ID,
   DEV_OPERATOR_ID,
   requireDevSeed,
@@ -164,6 +165,11 @@ export const as = (t: TestApp, who: keyof TestApp['cookies']) => ({
       .get(path)
       .set('Cookie', t.cookies[who])
       .set('x-requested-with', 'XMLHttpRequest'),
+  put: (path: string) =>
+    request(t.server)
+      .put(path)
+      .set('Cookie', t.cookies[who])
+      .set('x-requested-with', 'XMLHttpRequest'),
   delete: (path: string) =>
     request(t.server)
       .delete(path)
@@ -180,6 +186,8 @@ export interface RowOptions {
   readonly createdAgo?: string;
   /** When it last changed, e.g. '20 minutes'. The update trigger stamps now(), so only an insert can set it. */
   readonly updatedAgo?: string;
+  /** `none`: leave the PENDING order without a risk approval, so it cannot be sent. */
+  readonly risk?: 'approved' | 'none';
 }
 
 /** Inserts a withdrawal order straight into the table, for tests that need one in a given state. */
@@ -202,5 +210,7 @@ export async function insertWithdrawalRow(customerId: string, o: RowOptions = {}
            now() - ${o.createdAgo ?? '0 seconds'}::interval,
            now() - ${o.updatedAgo ?? o.createdAgo ?? '0 seconds'}::interval
       from customer.customer c where c.customer_id = ${customerId}::uuid`.execute(testDatabase());
+  // A PENDING order is one the risk party already approved, unless the test is about that gate.
+  if (status === 'PENDING' && o.risk !== 'none') await approveWithdrawalReview(id);
   return id;
 }

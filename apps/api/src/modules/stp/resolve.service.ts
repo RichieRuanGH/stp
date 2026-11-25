@@ -27,6 +27,7 @@ import {
 import { CreditingService, trimDecimal } from './crediting.service';
 import { DepositProcessor } from './deposit-processor';
 import { StatusService } from './status.service';
+import { RiskReviewService } from '../risk-core/risk-review.service';
 
 /** What a re-match decided, for the operator looking at the screen. */
 export interface RematchOutcome {
@@ -71,6 +72,7 @@ export class ResolveService {
     private readonly processor: DepositProcessor,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly approvals: ApprovalsService,
+    private readonly risk: RiskReviewService,
   ) {}
 
   /**
@@ -91,6 +93,22 @@ export class ResolveService {
     chosenCustomerId?: string,
   ): Promise<RematchOutcome> {
     const outcome = await withTx(this.db, async (tx) => {
+      // The risk review decided this one. Re-matching would send it to a different customer to get
+      // another answer, which is not a re-review: that is `RiskActionsService.reReview`, and it
+      // keeps the same instruction.
+      const waiting = await tx
+        .selectFrom('stp.deposit_transaction')
+        .select('wc_reason')
+        .where('txn_id', '=', txnId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (waiting?.wc_reason === 'RISK_REJECTED' || waiting?.wc_reason === 'RISK_TIMEOUT') {
+        throw new ApiError(
+          409,
+          'RISK_REVIEW_DECIDES',
+          'The risk review stopped this deposit. Ask for a re-review of the same deposit, or mark it failed; it cannot be re-matched.',
+        );
+      }
       // `from: 'WAITING_CONFIRM'` is the race guard. Two operators on the same row, or one with
       // a stale page, changes no rows and is told what the status actually is.
       await this.status.transition(tx, {
@@ -133,6 +151,8 @@ export class ResolveService {
           customerId: decision.customerId,
           entryId: decision.entryId,
         });
+        // A new match is a new instruction: it needs its own risk review before it can be credited.
+        await this.risk.open(tx, { kind: 'DEPOSIT', txnId });
         // Stays PROCESSING: matched is not credited, and crediting is the next slice. Calling
         // it DONE here would claim money moved.
         return {

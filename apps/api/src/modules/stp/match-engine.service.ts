@@ -14,6 +14,7 @@ import {
   type ClaimedDeposit,
 } from './match-engine.repository';
 import { StatusService } from './status.service';
+import { RiskReviewService } from '../risk-core/risk-review.service';
 
 /** What one run did. Logged, and recorded as the run's audit event. */
 export interface MatchRunSummary {
@@ -82,6 +83,8 @@ export class MatchEngineService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly status: StatusService,
     private readonly audit: AuditService,
+    /** Opens the risk review in the same transaction as the match, so a matched deposit always has one. */
+    private readonly risk: RiskReviewService,
   ) {}
 
   async runOnce(runId: string, options: MatchRunOptions = {}): Promise<MatchRunSummary> {
@@ -199,6 +202,8 @@ export class MatchEngineService {
           customerId: decision.customerId,
           entryId: decision.entryId,
         });
+        // The risk review, in this very transaction: crediting claims only what a review approved.
+        await this.risk.open(tx, { kind: 'DEPOSIT', txnId });
         // Status stays PROCESSING: crediting takes it from here.
         return decision.result;
       }
