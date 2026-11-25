@@ -111,7 +111,7 @@ Approval：
 
 ### 4.1 GET /approval-policy
 
-响应 `{ rows: [{ requestType, name, description, mode, locked, updatedAt }] }`，按类型顺序。`mode` 为 LOG_ONLY / DUAL_APPROVAL；`locked` 为 true 的类型（目前只有 `DEPOSIT_ASSIGN_CUSTOMER`）不能设为双人审批。
+响应 `{ rows: [{ requestType, name, description, mode, locked, updatedAt }] }`，按类型顺序。`mode` 为 LOG_ONLY / DUAL_APPROVAL；`locked` 为 true 的类型（目前只有 `DEPOSIT_ASSIGN_CUSTOMER`）不能设为双人审批。`RISK_OVERRIDE` 可以切换：DUAL_APPROVAL 表示本地放行始终可用（默认），LOG_ONLY 表示已关闭，不表示可以单人放行；它始终是申请加另一人批准。
 
 ### 4.2 PUT /approval-policy/:requestType
 
@@ -144,6 +144,7 @@ Approval：
 | USER_REACTIVATE | POST `/users/:userId/reactivate` | status = ACTIVE | 重新启用用户 |
 | ROLE_GRANT | POST `/users/:userId/roles` | role_id | 授予角色 |
 | CREDENTIAL_RESET | POST `/users/:userId/reset-credential` | action = RESET_PASSWORD | 重置密码、生成一次性密码、结束该用户全部会话 |
+| RISK_OVERRIDE | POST `/risk/subjects/:kind/:id/override-request` | review_id、payload_hash、subject{kind,id}、理由；另含供阅读的 transaction_id、customer、amount、timed_out_times | 在批准人的事务里重新核对放行条件，把超时的风控审核置为 APPROVED（来源 LOCAL_APPROVAL），写 `RISK_OVERRIDE_APPROVED` 审计；提交后触发应用风控决定。始终两人；审批设置为关闭时，申请和批准都返回 409 `OVERRIDE_NOT_ALLOWED` |
 
 批准处理在批准人的事务内执行；业务行的“操作人 / 更新人”记为申请提出人，批准人记入变更历史的批准人列和审计事件。
 

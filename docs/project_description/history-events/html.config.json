@@ -1,0 +1,51 @@
+{
+  "files": {
+    "front": "01_前端页面.md",
+    "db": "02_数据库表.md",
+    "api": "03_后端API.md"
+  },
+  "headings": {
+    "front": "一、前端页面",
+    "db": "二、数据库表",
+    "api": "三、后端 API（OpenAPI）"
+  },
+  "api": {
+    "tags": [
+      "History events"
+    ],
+    "extraOps": [],
+    "tagNames": {
+      "History events": "History events · 历史事件"
+    },
+    "general": "1.",
+    "detail": [
+      "3.",
+      "4."
+    ],
+    "others": "5.",
+    "background": "6.",
+    "errors": "7."
+  },
+  "notes": {
+    "listHistoryEvents": [
+      "事件列表，最新在前，读本地表；可按客户组织、法人实体、外部交易 ID、provider、币种、日期范围筛选。",
+      "历史事件页列表"
+    ],
+    "listHistoryEventCurrencies": [
+      "本地表里出现过的币种，去重、排序。",
+      "币种多选"
+    ],
+    "exportHistoryEvents": [
+      "按列表同样的筛选导出 CSV（不分页，最多 50 000 行）。",
+      "“导出 CSV”"
+    ],
+    "refreshHistoryEvents": [
+      "向 Integral 读取每个客户账户的事件并保存；全量更新时每个账户从头读；有新事件的账户刷新余额；单个账户失败不影响其他账户。",
+      "“更新”“全量更新”"
+    ],
+    "refreshHistoryEventsIfStale": [
+      "页面打开时调用：最近一次成功同步超过 60 分钟才更新，否则什么都不做。",
+      "页面打开时的检查"
+    ]
+  }
+}

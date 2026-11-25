@@ -1,0 +1,117 @@
+{
+  "files": {
+    "front": "01_业务逻辑与前端页面.md",
+    "db": "02_数据库表.md",
+    "api": "03_后端API.md"
+  },
+  "headings": {
+    "front": "一、业务逻辑与前端页面",
+    "db": "二、数据库表",
+    "api": "三、后端 API（OpenAPI）"
+  },
+  "api": {
+    "tags": [
+      "Zai connection",
+      "Zai credentials",
+      "Zai users",
+      "Zai test console",
+      "Webhooks"
+    ],
+    "extraOps": [],
+    "tagNames": {
+      "Zai connection": "Zai connection · 连接状态",
+      "Zai credentials": "Zai credentials · 凭证",
+      "Zai users": "Zai users · 用户与入金账户",
+      "Zai test console": "Zai test console · 测试台",
+      "Webhooks": "Webhooks · 渠道推送入口（Zai 等共用）"
+    },
+    "general": "1.",
+    "detail": [
+      "3.",
+      "4.",
+      "5.",
+      "6."
+    ],
+    "others": "7.",
+    "background": "8.",
+    "errors": "9."
+  },
+  "notes": {
+    "getZaiConnection": [
+      "当前使用的 Zai 连接：来源、凭证名称、环境、三个地址、webhook 密钥是否已设置（只返回是否设置）。",
+      ""
+    ],
+    "checkZaiConnection": [
+      "用当前启用的凭证真实取一次令牌，证明 Client ID、Secret、Scope 正确；永远 200，令牌从不返回。",
+      ""
+    ],
+    "listZaiCredentials": [
+      "凭证列表（当前使用的在前）、当前使用的来源、服务器是否有 SECRET_BOX_KEY；凭证内容从不返回。",
+      "Zai 配置页列表"
+    ],
+    "addZaiCredential": [
+      "添加一条凭证并加密保存，不替换已有的；可选立即启用。",
+      "Zai 配置页“添加凭证”"
+    ],
+    "enableZaiCredential": [
+      "切换当前使用的凭证：同一事务里停用旧的、启用这条；下一次调用生效。",
+      "行“启用”"
+    ],
+    "deleteZaiCredential": [
+      "永久删除凭证（已保存的不能改，要更正就删除后重新添加）；返回整个列表。",
+      "行“删除”"
+    ],
+    "testZaiCredential": [
+      "测试某条凭证：Zai 健康检查和令牌请求两步；永远 200，失败是 ok: false 加原因。",
+      "行“测试连接”"
+    ],
+    "listZaiUsers": [
+      "当前环境的 Zai 用户关联列表，最近一次读到的值；未批准或被冻结的用户不返回 BSB、账号、BPAY。",
+      "Zai 用户管理页、Zai 账户配置页列表"
+    ],
+    "listCustomersWithoutZaiUser": [
+      "还没有 Zai 用户的启用客户，最多 50 个，可按名称搜索。",
+      "添加抽屉的客户选择器"
+    ],
+    "createZaiUser": [
+      "为客户在 Zai 创建用户（ID 为 stp-cust-<客户编号>）并记录关联；虚拟账户不在这一步创建。",
+      "添加抽屉“新建”"
+    ],
+    "lookupZaiUser": [
+      "关联已有用户前的预览：Zai 用户、钱包、虚拟账户，以及是否已被关联；不写库。",
+      "添加抽屉“关联已有”的“查询”"
+    ],
+    "linkZaiUser": [
+      "认领 Zai 上已有的用户（及其钱包、已有的虚拟账户）给客户；多个钱包时必须指定一个。",
+      "添加抽屉“关联到该客户”"
+    ],
+    "showZaiUser": [
+      "实时从 Zai 读取用户、钱包（含余额）、虚拟账户和 BPAY；不写库。",
+      "Zai 用户详情抽屉"
+    ],
+    "refreshZaiUser": [
+      "保存 Zai 当前报告的验证状态、冻结标志、钱包、虚拟账户和 BPAY。",
+      "行“刷新”"
+    ],
+    "createZaiVirtualAccount": [
+      "在钱包下创建虚拟账户；只有 Zai 此刻批准且未冻结的用户可以，状态先是 pending_activation。",
+      "Zai 账户配置页“创建虚拟账户”"
+    ],
+    "unlinkZaiUser": [
+      "解除关联，只删除我们这边的行，Zai 上不变；返回当前列表。",
+      "行“解除关联”"
+    ],
+    "listZaiPlaygroundOperations": [
+      "测试台可发送的接口清单及字段；allowed 只有启用 pre-live 凭证时为 true。",
+      "Zai API 测试台接口清单"
+    ],
+    "runZaiPlaygroundOperation": [
+      "向 pre-live 发送清单里的一个接口并原样返回 Zai 的状态和结果；Zai 的拒绝是结果不是错误。",
+      "测试台“发送”"
+    ],
+    "receiveWebhook": [
+      "支付渠道推送入口（Zai 为 /webhooks/zai）：验签后保存原始报文并转换成入金；重复推送直接确认。",
+      ""
+    ]
+  }
+}

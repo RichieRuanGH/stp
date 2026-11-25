@@ -17,7 +17,7 @@ from pathlib import Path
 CONTAINER = "balance-ops-postgres"
 DB = "stp_db"
 USER = "balance_ops_user"
-SCHEMAS = ["audit", "iam", "customer", "raw", "stp"]  # dependency-friendly order for readers
+SCHEMAS = ["audit", "iam", "customer", "raw", "stp", "risk"]  # dependency-friendly order for readers
 OUT = Path(__file__).resolve().parent / "db"
 MIGRATIONS = Path(__file__).resolve().parents[2] / "db" / "migrations"
 
@@ -116,7 +116,7 @@ def dict_data() -> list[str]:
     """INSERT statements for every dict_* table (plus iam.permission), in foreign-key order."""
     names = psql(
         "select table_schema||'.'||table_name from information_schema.tables "
-        "where table_name like 'dict\\_%' and table_schema in ('audit','iam','customer','raw','stp')"
+        "where table_name like 'dict\\_%' and table_schema in ('audit','iam','customer','raw','stp','risk')"
     ).split()
     tables = DICT_ORDER_FIRST[:1] + ["iam.permission"] + [t for t in DICT_ORDER_FIRST[2:]] + [
         t for t in sorted(names) if t not in DICT_ORDER_FIRST
@@ -159,7 +159,7 @@ select json_build_object(
     join pg_class t on t.oid = a.attrelid and t.relkind = 'r'
     join pg_namespace n on n.oid = t.relnamespace
     left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
-    where n.nspname in ('audit','iam','customer','raw','stp') and a.attnum > 0 and not a.attisdropped) c),
+    where n.nspname in ('audit','iam','customer','raw','stp','risk') and a.attnum > 0 and not a.attisdropped) c),
  'constraints', (select json_agg(row_to_json(k) order by k.table_schema, k.table_name, k.name) from (
     select n.nspname as table_schema, t.relname as table_name, c.conname as name, c.contype as type,
            pg_get_constraintdef(c.oid) as def,
@@ -174,7 +174,7 @@ select json_build_object(
     join pg_namespace n on n.oid = t.relnamespace
     left join pg_class rt on rt.oid = c.confrelid
     left join pg_namespace rn on rn.oid = rt.relnamespace
-    where n.nspname in ('audit','iam','customer','raw','stp') and t.relkind = 'r') k),
+    where n.nspname in ('audit','iam','customer','raw','stp','risk') and t.relkind = 'r') k),
  'indexes', (select json_agg(row_to_json(i) order by i.table_schema, i.table_name, i.name) from (
     select n.nspname as table_schema, t.relname as table_name, ic.relname as name, ix.indisunique as is_unique,
            ix.indisprimary as is_primary, pg_get_indexdef(ix.indexrelid) as def,
@@ -186,7 +186,7 @@ select json_build_object(
     join pg_class ic on ic.oid = ix.indexrelid
     join pg_class t on t.oid = ix.indrelid
     join pg_namespace n on n.oid = t.relnamespace
-    where n.nspname in ('audit','iam','customer','raw','stp') and t.relkind = 'r') i)
+    where n.nspname in ('audit','iam','customer','raw','stp','risk') and t.relkind = 'r') i)
 )
 """
 

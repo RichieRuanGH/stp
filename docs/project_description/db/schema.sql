@@ -1,7 +1,7 @@
 -- =====================================================================================
 -- STP 数据库结构（按 schema 分类）
--- 生成日期 2026-10-21；来源：db/migrations 全部 18 个文件依次执行后的最新结构
--- 最新迁移：20261015000018_whitelist_assets_and_shared_accounts.sql
+-- 生成日期 2026-11-23；来源：db/migrations 全部 29 个文件依次执行后的最新结构
+-- 最新迁移：20261120000029_risk_review.sql
 -- 内容：表、字段、默认值、主键与唯一约束、检查约束、索引、触发器、函数。字典表数据见文件末尾。
 -- 顺序：1 建 schema；2 各 schema 的函数与表；3 各 schema 的主键、唯一约束、检查约束、索引、触发器；
 --       4 全部外键（跨 schema 引用放在最后，保证整个文件可从头执行）。
@@ -14,6 +14,7 @@ CREATE SCHEMA iam;
 CREATE SCHEMA customer;
 CREATE SCHEMA raw;
 CREATE SCHEMA stp;
+CREATE SCHEMA risk;
 
 
 -- ======================================================================================
@@ -432,6 +433,8 @@ CASE request_type
     WHEN 'ROLE_GRANT'::text THEN ((num_nulls(customer_id, entry_id, txn_id) = 3) AND (target_user_id IS NOT NULL) AND (role_id IS NOT NULL))
     WHEN 'CREDENTIAL_RESET'::text THEN ((num_nulls(customer_id, entry_id, txn_id, role_id) = 4) AND (target_user_id IS NOT NULL))
     WHEN 'MANUAL_ENTRY'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (before_data IS NULL) AND (proposed_data ?& ARRAY['kind'::text, 'event_id'::text, 'payload'::text]))
+    WHEN 'WITHDRAWAL_ENTRY'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (before_data IS NULL) AND (proposed_data ?& ARRAY['event_id'::text, 'payload'::text]))
+    WHEN 'RISK_OVERRIDE'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (before_data IS NULL) AND (proposed_data ?& ARRAY['review_id'::text, 'payload_hash'::text, 'subject'::text]))
     ELSE false
 END),
     CONSTRAINT ck_request_txid CHECK (((status = 'APPROVED'::text) = (decided_txid IS NOT NULL)))
@@ -546,6 +549,19 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+
+CREATE FUNCTION iam.risk_override_approved(p_request_id uuid, p_review_id uuid, p_payload_hash text) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM iam.approval_request a
+     WHERE a.request_id = p_request_id
+       AND a.request_type = 'RISK_OVERRIDE'
+       AND a.status = 'APPROVED'
+       AND a.decided_txid = txid_current()
+       AND a.proposed_data ->> 'review_id' = p_review_id::text
+       AND a.proposed_data ->> 'payload_hash' = p_payload_hash)
+$$;
 
 CREATE TABLE iam.approval_policy (
     request_type text NOT NULL,
@@ -1356,6 +1372,7 @@ BEGIN
        OR (r.source = 'CONFIRM_RESPONSE' AND c.call_type <> 'CONFIRM_DEPOSIT')
        OR (r.source = 'TRANSFER_RESPONSE' AND c.call_type <> 'CREATE_DEPOSIT')
        OR (r.source = 'MANUAL_QUERY' AND c.call_type <> 'QUERY_DEPOSIT')
+       OR (r.source = 'EVENT_QUERY' AND c.call_type <> 'QUERY_DEPOSIT')
        OR (r.external_ref IS NOT NULL AND r.external_ref <> d.txn_id::text)
        OR d.status = 'FAILED' THEN
       RAISE EXCEPTION 'RooRoo record % is not a valid credit for deposit %', r.rooroo_deposit_id, d.txn_id;
@@ -1463,6 +1480,108 @@ CREATE FUNCTION stp.touch_row() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION stp.withdrawal_check_insert() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NOT iam.has_permission(NEW.entered_by, 'WITHDRAWAL_ENTRY') THEN
+    RAISE EXCEPTION 'user % may not enter withdrawals', NEW.entered_by USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF iam.approval_required('WITHDRAWAL_ENTRY') AND NOT EXISTS (
+       SELECT 1 FROM iam.approval_request a
+        WHERE a.request_id = NEW.approval_request_id AND a.status = 'APPROVED'
+          AND a.decided_txid = txid_current() AND a.request_type = 'WITHDRAWAL_ENTRY'
+          AND a.requested_by = NEW.entered_by AND a.decided_by = NEW.approved_by
+          AND a.proposed_data ->> 'event_id' = NEW.idempotency_key) THEN
+    RAISE EXCEPTION 'WITHDRAWAL_ENTRY needs a matching request approved in this transaction';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION stp.withdrawal_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF OLD.status IN ('DONE', 'FAILED') THEN
+    RAISE EXCEPTION 'withdrawal % is final (%)', OLD.withdrawal_id, OLD.status;
+  END IF;
+  IF NEW.external_transaction_id IS DISTINCT FROM OLD.external_transaction_id
+     OR NEW.idempotency_key IS DISTINCT FROM OLD.idempotency_key
+     OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+     OR NEW.ledger_provider IS DISTINCT FROM OLD.ledger_provider
+     OR NEW.ledger_cpty_org IS DISTINCT FROM OLD.ledger_cpty_org
+     OR NEW.ledger_cpty_account IS DISTINCT FROM OLD.ledger_cpty_account
+     OR NEW.currency IS DISTINCT FROM OLD.currency
+     OR NEW.amount IS DISTINCT FROM OLD.amount
+     OR NEW.rooroo_available IS DISTINCT FROM OLD.rooroo_available
+     OR NEW.reserved_amount IS DISTINCT FROM OLD.reserved_amount
+     OR NEW.checked_at IS DISTINCT FROM OLD.checked_at
+     OR NEW.request_body IS DISTINCT FROM OLD.request_body
+     OR NEW.entered_by IS DISTINCT FROM OLD.entered_by
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'withdrawal % cannot change after it is stored', OLD.withdrawal_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status AND NOT (
+       (OLD.status = 'PENDING' AND NEW.status IN ('PROCESSING', 'FAILED'))
+    OR (OLD.status = 'PROCESSING' AND NEW.status IN ('DONE', 'FAILED', 'NEEDS_REVIEW'))
+    OR (OLD.status = 'NEEDS_REVIEW' AND NEW.status IN ('DONE', 'FAILED'))) THEN
+    RAISE EXCEPTION 'illegal withdrawal status transition % -> %', OLD.status, NEW.status;
+  END IF;
+  IF OLD.status = 'NEEDS_REVIEW' THEN
+    IF NEW.resolved_by IS NULL OR NOT iam.has_permission(NEW.resolved_by, 'WITHDRAWAL_RESOLVE') THEN
+      RAISE EXCEPTION 'user % may not resolve withdrawals', NEW.resolved_by USING ERRCODE = 'insufficient_privilege';
+    END IF;
+  END IF;
+  IF OLD.status = 'PENDING' AND NEW.status = 'FAILED' THEN
+    IF NEW.resolved_by IS NULL OR NOT iam.has_permission(NEW.resolved_by, 'WITHDRAWAL_RESOLVE') THEN
+      RAISE EXCEPTION 'user % may not cancel withdrawals', NEW.resolved_by USING ERRCODE = 'insufficient_privilege';
+    END IF;
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION stp.zai_credential_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NEW.credential_id IS DISTINCT FROM OLD.credential_id
+     OR NEW.name IS DISTINCT FROM OLD.name
+     OR NEW.environment IS DISTINCT FROM OLD.environment
+     OR NEW.token_url IS DISTINCT FROM OLD.token_url
+     OR NEW.core_api_url IS DISTINCT FROM OLD.core_api_url
+     OR NEW.platform_api_url IS DISTINCT FROM OLD.platform_api_url
+     OR NEW.client_id_enc IS DISTINCT FROM OLD.client_id_enc
+     OR NEW.client_secret_enc IS DISTINCT FROM OLD.client_secret_enc
+     OR NEW.scope_enc IS DISTINCT FROM OLD.scope_enc
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+    RAISE EXCEPTION 'Zai credential % cannot be changed: add a new one', OLD.credential_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+  NEW.updated_at := now();
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION stp.zai_customer_link_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NEW.link_id IS DISTINCT FROM OLD.link_id
+     OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+     OR NEW.environment IS DISTINCT FROM OLD.environment
+     OR NEW.zai_user_id IS DISTINCT FROM OLD.zai_user_id
+     OR NEW.origin IS DISTINCT FROM OLD.origin
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+    RAISE EXCEPTION 'Zai link % cannot be re-pointed: unlink it and link again', OLD.link_id
+      USING ERRCODE = 'check_violation';
+  END IF;
   NEW.updated_at := now();
   RETURN NEW;
 END $$;
@@ -1683,6 +1802,66 @@ CREATE TABLE stp.dict_wc_reason (
     sort_order smallint NOT NULL
 );
 
+CREATE TABLE stp.dict_withdrawal_status (
+    code text NOT NULL,
+    name text NOT NULL,
+    description text NOT NULL,
+    sort_order smallint NOT NULL
+);
+
+CREATE TABLE stp.history_event (
+    transaction_id text NOT NULL,
+    event_type text NOT NULL,
+    external_transaction_id text,
+    ticket text,
+    notes text,
+    integral_user text,
+    created_date timestamp with time zone NOT NULL,
+    amount numeric(38,18) NOT NULL,
+    balance numeric(38,18) NOT NULL,
+    currency text NOT NULL,
+    ledger_provider text NOT NULL,
+    ledger_cpty_org text NOT NULL,
+    ledger_cpty_account text NOT NULL,
+    source_stp boolean NOT NULL,
+    refreshed_at timestamp with time zone NOT NULL,
+    CONSTRAINT history_event_currency_check CHECK (((currency = btrim(currency)) AND (currency <> ''::text))),
+    CONSTRAINT history_event_event_type_check CHECK ((event_type = ANY (ARRAY['Deposit'::text, 'Withdraw'::text]))),
+    CONSTRAINT history_event_transaction_id_check CHECK ((btrim(transaction_id) <> ''::text))
+);
+
+CREATE TABLE stp.history_event_backfill (
+    ledger_provider text NOT NULL,
+    ledger_cpty_org text NOT NULL,
+    ledger_cpty_account text NOT NULL,
+    attempted_at timestamp with time zone NOT NULL,
+    backfilled_at timestamp with time zone,
+    events integer DEFAULT 0 NOT NULL,
+    error text,
+    CONSTRAINT ck_backfill_outcome CHECK (((backfilled_at IS NULL) = (error IS NOT NULL))),
+    CONSTRAINT history_event_backfill_events_check CHECK ((events >= 0))
+);
+
+CREATE TABLE stp.history_event_sync_state (
+    id smallint DEFAULT 1 NOT NULL,
+    last_attempt_at timestamp with time zone NOT NULL,
+    last_success_at timestamp with time zone,
+    last_trigger text NOT NULL,
+    last_from_date date NOT NULL,
+    last_ledgers integer NOT NULL,
+    last_events integer NOT NULL,
+    last_inserted integer NOT NULL,
+    last_failures integer NOT NULL,
+    last_error text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT history_event_sync_state_id_check CHECK ((id = 1)),
+    CONSTRAINT history_event_sync_state_last_events_check CHECK ((last_events >= 0)),
+    CONSTRAINT history_event_sync_state_last_failures_check CHECK ((last_failures >= 0)),
+    CONSTRAINT history_event_sync_state_last_inserted_check CHECK ((last_inserted >= 0)),
+    CONSTRAINT history_event_sync_state_last_ledgers_check CHECK ((last_ledgers >= 0)),
+    CONSTRAINT history_event_sync_state_last_trigger_check CHECK ((last_trigger = ANY (ARRAY['PAGE_OPEN'::text, 'UPDATE_BUTTON'::text, 'NIGHTLY'::text])))
+);
+
 CREATE TABLE stp.ledger_balance (
     currency text NOT NULL,
     balance numeric(38,18) NOT NULL,
@@ -1694,7 +1873,7 @@ CREATE TABLE stp.ledger_balance (
     ledger_cpty_org text NOT NULL,
     ledger_cpty_account text NOT NULL,
     source text NOT NULL,
-    CONSTRAINT ck_ledger_balance_record CHECK (((source = 'REFRESH'::text) = (source_record_id IS NULL))),
+    CONSTRAINT ck_ledger_balance_record CHECK (((source = 'DEPOSIT'::text) = (source_record_id IS NOT NULL))),
     CONSTRAINT ck_ledger_balance_source CHECK ((source = ANY (ARRAY['DEPOSIT'::text, 'WITHDRAWAL'::text, 'REFRESH'::text]))),
     CONSTRAINT ledger_balance_currency_check CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
 );
@@ -1809,6 +1988,562 @@ ALTER TABLE stp.status_history ALTER COLUMN history_id ADD GENERATED ALWAYS AS I
     NO MAXVALUE
     CACHE 1
 );
+
+CREATE TABLE stp.withdrawal_entry_lock (
+    customer_id uuid NOT NULL,
+    session_token uuid NOT NULL,
+    held_by uuid NOT NULL,
+    acquired_at timestamp with time zone NOT NULL,
+    renewed_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    hard_expires_at timestamp with time zone NOT NULL,
+    CONSTRAINT ck_entry_lock_times CHECK (((hard_expires_at > acquired_at) AND (expires_at <= hard_expires_at)))
+);
+
+CREATE TABLE stp.withdrawal_rooroo_call (
+    call_id bigint NOT NULL,
+    withdrawal_id uuid NOT NULL,
+    attempt_no smallint NOT NULL,
+    endpoint text NOT NULL,
+    request_body jsonb NOT NULL,
+    response_body jsonb,
+    http_status smallint,
+    result text NOT NULL,
+    error_message text,
+    called_at timestamp with time zone DEFAULT now() NOT NULL,
+    duration_ms integer NOT NULL,
+    CONSTRAINT ck_withdrawal_call_error CHECK (((result = 'SUCCESS'::text) = (error_message IS NULL))),
+    CONSTRAINT withdrawal_rooroo_call_attempt_no_check CHECK ((attempt_no >= 1)),
+    CONSTRAINT withdrawal_rooroo_call_duration_ms_check CHECK ((duration_ms >= 0)),
+    CONSTRAINT withdrawal_rooroo_call_http_status_check CHECK (((http_status >= 100) AND (http_status <= 599)))
+);
+
+ALTER TABLE stp.withdrawal_rooroo_call ALTER COLUMN call_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME stp.withdrawal_rooroo_call_call_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE stp.withdrawal_status_history (
+    history_id bigint NOT NULL,
+    withdrawal_id uuid NOT NULL,
+    from_status text,
+    to_status text NOT NULL,
+    changed_by uuid NOT NULL,
+    reason text,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE stp.withdrawal_status_history ALTER COLUMN history_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME stp.withdrawal_status_history_history_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE stp.withdrawal_transaction (
+    withdrawal_id uuid NOT NULL,
+    external_transaction_id text NOT NULL,
+    idempotency_key text NOT NULL,
+    customer_id uuid NOT NULL,
+    ledger_provider text NOT NULL,
+    ledger_cpty_org text NOT NULL,
+    ledger_cpty_account text NOT NULL,
+    currency text NOT NULL,
+    amount numeric(38,18) NOT NULL,
+    note text,
+    status text NOT NULL,
+    failure_reason text,
+    attempt_count smallint DEFAULT 0 NOT NULL,
+    rooroo_available numeric(38,18) NOT NULL,
+    reserved_amount numeric(38,18) NOT NULL,
+    checked_at timestamp with time zone NOT NULL,
+    rooroo_transaction_id text,
+    balance_after numeric(38,18),
+    available_after numeric(38,18),
+    request_body jsonb NOT NULL,
+    entered_by uuid NOT NULL,
+    approval_request_id uuid,
+    approved_by uuid,
+    resolved_by uuid,
+    resolved_at timestamp with time zone,
+    resolution_note text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_done_has_id CHECK (((status <> 'DONE'::text) OR (rooroo_transaction_id IS NOT NULL) OR (resolved_by IS NOT NULL))),
+    CONSTRAINT ck_failure_reason CHECK ((((status = ANY (ARRAY['FAILED'::text, 'NEEDS_REVIEW'::text])) = (failure_reason IS NOT NULL)) AND ((failure_reason IS NULL) OR (btrim(failure_reason) <> ''::text)))),
+    CONSTRAINT ck_resolution CHECK ((((resolved_by IS NULL) = (resolved_at IS NULL)) AND ((resolved_by IS NULL) = (resolution_note IS NULL)) AND ((resolved_by IS NULL) OR ((status = ANY (ARRAY['DONE'::text, 'FAILED'::text])) AND (char_length(btrim(resolution_note)) >= 5))))),
+    CONSTRAINT ck_withdrawal_approval CHECK ((((approval_request_id IS NULL) = (approved_by IS NULL)) AND ((approved_by IS NULL) OR (approved_by <> entered_by)))),
+    CONSTRAINT withdrawal_transaction_amount_check CHECK ((amount > (0)::numeric)),
+    CONSTRAINT withdrawal_transaction_attempt_count_check CHECK ((attempt_count >= 0)),
+    CONSTRAINT withdrawal_transaction_currency_check CHECK (((currency = btrim(currency)) AND (currency <> ''::text))),
+    CONSTRAINT withdrawal_transaction_external_transaction_id_check CHECK ((external_transaction_id ~ '^[A-Za-z0-9_.-]{1,64}$'::text)),
+    CONSTRAINT withdrawal_transaction_idempotency_key_check CHECK ((btrim(idempotency_key) <> ''::text)),
+    CONSTRAINT withdrawal_transaction_reserved_amount_check CHECK ((reserved_amount >= (0)::numeric))
+);
+
+CREATE TABLE stp.zai_credential (
+    credential_id uuid NOT NULL,
+    name text NOT NULL,
+    environment text NOT NULL,
+    token_url text NOT NULL,
+    core_api_url text NOT NULL,
+    platform_api_url text NOT NULL,
+    client_id_enc text NOT NULL,
+    client_secret_enc text NOT NULL,
+    scope_enc text NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    enabled_at timestamp with time zone,
+    enabled_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_zai_credential_enabled CHECK ((((enabled_at IS NULL) = (enabled_by IS NULL)) AND ((NOT enabled) OR (enabled_at IS NOT NULL)))),
+    CONSTRAINT zai_credential_client_id_enc_check CHECK ((client_id_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text)),
+    CONSTRAINT zai_credential_client_secret_enc_check CHECK ((client_secret_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text)),
+    CONSTRAINT zai_credential_core_api_url_check CHECK ((core_api_url ~ '^https://\S+[^/\s]$'::text)),
+    CONSTRAINT zai_credential_environment_check CHECK ((environment = ANY (ARRAY['PRODUCTION'::text, 'PRELIVE'::text]))),
+    CONSTRAINT zai_credential_name_check CHECK (((btrim(name) <> ''::text) AND (name = btrim(name)) AND (char_length(name) <= 100))),
+    CONSTRAINT zai_credential_platform_api_url_check CHECK ((platform_api_url ~ '^https://\S+[^/\s]$'::text)),
+    CONSTRAINT zai_credential_scope_enc_check CHECK ((scope_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text)),
+    CONSTRAINT zai_credential_token_url_check CHECK ((token_url ~ '^https://\S+[^/\s]$'::text))
+);
+
+CREATE TABLE stp.zai_customer_link (
+    link_id uuid NOT NULL,
+    customer_id uuid NOT NULL,
+    environment text NOT NULL,
+    zai_user_id text NOT NULL,
+    origin text NOT NULL,
+    display_name text,
+    wallet_account_id text,
+    virtual_account_id text,
+    va_routing_number text,
+    va_account_number text,
+    va_status text,
+    verification_state text,
+    held_state boolean,
+    state_refreshed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    bpay_biller_code text,
+    bpay_crn text,
+    CONSTRAINT ck_zai_link_bpay_together CHECK (((bpay_biller_code IS NULL) = (bpay_crn IS NULL))),
+    CONSTRAINT ck_zai_link_va_needs_wallet CHECK (((virtual_account_id IS NULL) OR (wallet_account_id IS NOT NULL))),
+    CONSTRAINT ck_zai_link_va_together CHECK ((((virtual_account_id IS NULL) = (va_routing_number IS NULL)) AND ((virtual_account_id IS NULL) = (va_account_number IS NULL)) AND ((virtual_account_id IS NULL) = (va_status IS NULL)))),
+    CONSTRAINT zai_customer_link_environment_check CHECK ((environment = ANY (ARRAY['PRODUCTION'::text, 'PRELIVE'::text]))),
+    CONSTRAINT zai_customer_link_origin_check CHECK ((origin = ANY (ARRAY['CREATED'::text, 'LINKED'::text]))),
+    CONSTRAINT zai_customer_link_va_status_check CHECK (((va_status IS NULL) OR (va_status = ANY (ARRAY['pending_activation'::text, 'active'::text, 'activation_failed'::text, 'disabled'::text, 'closed'::text])))),
+    CONSTRAINT zai_customer_link_wallet_account_id_check CHECK (((wallet_account_id IS NULL) OR ((wallet_account_id = btrim(wallet_account_id)) AND (wallet_account_id <> ''::text)))),
+    CONSTRAINT zai_customer_link_zai_user_id_check CHECK (((zai_user_id = btrim(zai_user_id)) AND (zai_user_id <> ''::text)))
+);
+
+
+-- ======================================================================================
+-- schema risk：函数与表
+-- ======================================================================================
+
+CREATE FUNCTION risk.ack_inbox_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'inbox rows are never deleted';
+  END IF;
+  IF NEW.inbox_id IS DISTINCT FROM OLD.inbox_id
+     OR NEW.request_no IS DISTINCT FROM OLD.request_no
+     OR NEW.ack IS DISTINCT FROM OLD.ack
+     OR NEW.reason IS DISTINCT FROM OLD.reason
+     OR NEW.report_hash IS DISTINCT FROM OLD.report_hash
+     OR NEW.vendor_event_id IS DISTINCT FROM OLD.vendor_event_id
+     OR NEW.received_at IS DISTINCT FROM OLD.received_at THEN
+    RAISE EXCEPTION 'what the risk party wrote cannot change' USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.processing_state = 'DONE' THEN
+    RAISE EXCEPTION 'inbox row % was already processed', OLD.inbox_id USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION risk.decision_inbox_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'inbox rows are never deleted';
+  END IF;
+  IF NEW.inbox_id IS DISTINCT FROM OLD.inbox_id
+     OR NEW.request_no IS DISTINCT FROM OLD.request_no
+     OR NEW.decision IS DISTINCT FROM OLD.decision
+     OR NEW.reason IS DISTINCT FROM OLD.reason
+     OR NEW.vendor_ref IS DISTINCT FROM OLD.vendor_ref
+     OR NEW.payload_hash IS DISTINCT FROM OLD.payload_hash
+     OR NEW.vendor_event_id IS DISTINCT FROM OLD.vendor_event_id
+     OR NEW.received_at IS DISTINCT FROM OLD.received_at THEN
+    RAISE EXCEPTION 'what the risk party wrote cannot change' USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.processing_state = 'DONE' THEN
+    RAISE EXCEPTION 'inbox row % was already processed', OLD.inbox_id USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION risk.forbid_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  RAISE EXCEPTION '% on %.% is not allowed', TG_OP, TG_TABLE_SCHEMA, TG_TABLE_NAME;
+END $$;
+
+CREATE FUNCTION risk.grant_vendor_access(p_role name) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  EXECUTE format('GRANT USAGE ON SCHEMA risk TO %I', p_role);
+  EXECUTE format('GRANT SELECT ON risk.v_open_review, risk.v_inbox_result, risk.v_completion_report, risk.v_completion_ack_result TO %I', p_role);
+  EXECUTE format('GRANT INSERT (request_no, decision, reason, vendor_ref, payload_hash, vendor_event_id) ON risk.review_decision_inbox TO %I', p_role);
+  EXECUTE format('GRANT INSERT (request_no, ack, reason, report_hash, vendor_event_id) ON risk.completion_ack_inbox TO %I', p_role);
+END $$;
+
+CREATE FUNCTION risk.report_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'completion reports are never deleted';
+  END IF;
+  IF NEW.report_id IS DISTINCT FROM OLD.report_id
+     OR NEW.review_id IS DISTINCT FROM OLD.review_id
+     OR NEW.request_no IS DISTINCT FROM OLD.request_no
+     OR NEW.deposit_txn_id IS DISTINCT FROM OLD.deposit_txn_id
+     OR NEW.withdrawal_id IS DISTINCT FROM OLD.withdrawal_id
+     OR NEW.direction IS DISTINCT FROM OLD.direction
+     OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+     OR NEW.ledger_provider IS DISTINCT FROM OLD.ledger_provider
+     OR NEW.ledger_cpty_org IS DISTINCT FROM OLD.ledger_cpty_org
+     OR NEW.ledger_cpty_account IS DISTINCT FROM OLD.ledger_cpty_account
+     OR NEW.currency IS DISTINCT FROM OLD.currency
+     OR NEW.amount IS DISTINCT FROM OLD.amount
+     OR NEW.external_transaction_id IS DISTINCT FROM OLD.external_transaction_id
+     OR NEW.rooroo_transaction_id IS DISTINCT FROM OLD.rooroo_transaction_id
+     OR NEW.confirm_source IS DISTINCT FROM OLD.confirm_source
+     OR NEW.completed_at IS DISTINCT FROM OLD.completed_at
+     OR NEW.report_payload IS DISTINCT FROM OLD.report_payload
+     OR NEW.report_hash IS DISTINCT FROM OLD.report_hash
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION 'a completion report cannot change after it is written; only its acknowledgement moves'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.ack_state <> 'PENDING' THEN
+    RAISE EXCEPTION 'report % was already acknowledged', OLD.report_id USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION risk.review_guard() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'risk reviews are never deleted';
+  END IF;
+  -- The instruction and what was sent never change; only the decision fields and status move.
+  IF NEW.review_id IS DISTINCT FROM OLD.review_id
+     OR NEW.request_no IS DISTINCT FROM OLD.request_no
+     OR NEW.deposit_txn_id IS DISTINCT FROM OLD.deposit_txn_id
+     OR NEW.withdrawal_id IS DISTINCT FROM OLD.withdrawal_id
+     OR NEW.direction IS DISTINCT FROM OLD.direction
+     OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+     OR NEW.ledger_provider IS DISTINCT FROM OLD.ledger_provider
+     OR NEW.ledger_cpty_org IS DISTINCT FROM OLD.ledger_cpty_org
+     OR NEW.ledger_cpty_account IS DISTINCT FROM OLD.ledger_cpty_account
+     OR NEW.currency IS DISTINCT FROM OLD.currency
+     OR NEW.amount IS DISTINCT FROM OLD.amount
+     OR NEW.external_transaction_id IS DISTINCT FROM OLD.external_transaction_id
+     OR NEW.payload IS DISTINCT FROM OLD.payload
+     OR NEW.payload_hash IS DISTINCT FROM OLD.payload_hash
+     OR NEW.previous_review_id IS DISTINCT FROM OLD.previous_review_id
+     OR NEW.expires_at IS DISTINCT FROM OLD.expires_at
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+    RAISE EXCEPTION 'the instruction of review % cannot change', OLD.review_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
+    IF NEW.decided_at IS DISTINCT FROM OLD.decided_at
+       OR NEW.decision_source IS DISTINCT FROM OLD.decision_source
+       OR NEW.vendor_ref IS DISTINCT FROM OLD.vendor_ref
+       OR NEW.decision_reason IS DISTINCT FROM OLD.decision_reason
+       OR NEW.approval_request_id IS DISTINCT FROM OLD.approval_request_id THEN
+      RAISE EXCEPTION 'the decision of review % cannot change without a status change', OLD.review_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF NOT (
+       (OLD.status = 'SENT'    AND NEW.status IN ('APPROVED', 'REJECTED', 'TIMEOUT', 'SUPERSEDED'))
+    OR (OLD.status = 'TIMEOUT' AND NEW.status IN ('APPROVED', 'REJECTED', 'SUPERSEDED'))
+    OR (OLD.status = 'APPROVED' AND NEW.status = 'SUPERSEDED')) THEN
+    RAISE EXCEPTION 'illegal review status transition % -> %', OLD.status, NEW.status
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  -- A local release: only after a timeout, only with a request approved in this transaction, and
+  -- never for an instruction the risk party has already rejected.
+  IF NEW.status = 'APPROVED' AND NEW.decision_source = 'LOCAL_APPROVAL' THEN
+    IF OLD.status <> 'TIMEOUT' THEN
+      RAISE EXCEPTION 'a local release needs a timed-out review (is %)', OLD.status
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF EXISTS (
+         SELECT 1 FROM risk.risk_review r
+          WHERE r.review_id <> NEW.review_id AND r.status = 'REJECTED'
+            AND r.deposit_txn_id IS NOT DISTINCT FROM NEW.deposit_txn_id
+            AND r.withdrawal_id IS NOT DISTINCT FROM NEW.withdrawal_id
+            AND r.direction = NEW.direction AND r.customer_id = NEW.customer_id
+            AND r.currency = NEW.currency AND r.amount = NEW.amount
+            AND r.external_transaction_id = NEW.external_transaction_id
+            AND (r.ledger_provider, r.ledger_cpty_org, r.ledger_cpty_account)
+                IS NOT DISTINCT FROM (NEW.ledger_provider, NEW.ledger_cpty_org, NEW.ledger_cpty_account)) THEN
+      RAISE EXCEPTION 'the risk party rejected this instruction; it cannot be released locally'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF NOT iam.risk_override_approved(NEW.approval_request_id, NEW.review_id, NEW.payload_hash) THEN
+      RAISE EXCEPTION 'a local release needs a RISK_OVERRIDE request approved in this transaction'
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TABLE risk.completion_ack_inbox (
+    inbox_id bigint NOT NULL,
+    request_no text NOT NULL,
+    ack text NOT NULL,
+    reason text,
+    report_hash text NOT NULL,
+    vendor_event_id text NOT NULL,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    report_id uuid,
+    processing_state text DEFAULT 'PENDING'::text NOT NULL,
+    result text,
+    processed_at timestamp with time zone,
+    CONSTRAINT ck_ack_inbox_done CHECK (((processing_state = 'DONE'::text) = ((result IS NOT NULL) AND (processed_at IS NOT NULL)))),
+    CONSTRAINT completion_ack_inbox_ack_check CHECK ((ack = ANY (ARRAY['CONFIRMED'::text, 'DISCREPANCY'::text]))),
+    CONSTRAINT completion_ack_inbox_processing_state_check CHECK ((processing_state = ANY (ARRAY['PENDING'::text, 'DONE'::text]))),
+    CONSTRAINT completion_ack_inbox_report_hash_check CHECK ((btrim(report_hash) <> ''::text)),
+    CONSTRAINT completion_ack_inbox_request_no_check CHECK ((btrim(request_no) <> ''::text)),
+    CONSTRAINT completion_ack_inbox_vendor_event_id_check CHECK ((btrim(vendor_event_id) <> ''::text))
+);
+
+ALTER TABLE risk.completion_ack_inbox ALTER COLUMN inbox_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME risk.completion_ack_inbox_inbox_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE risk.completion_report (
+    report_id uuid NOT NULL,
+    review_id uuid NOT NULL,
+    request_no text NOT NULL,
+    deposit_txn_id uuid,
+    withdrawal_id uuid,
+    direction text NOT NULL,
+    customer_id uuid NOT NULL,
+    ledger_provider text NOT NULL,
+    ledger_cpty_org text NOT NULL,
+    ledger_cpty_account text NOT NULL,
+    currency text NOT NULL,
+    amount numeric(38,18) NOT NULL,
+    external_transaction_id text NOT NULL,
+    rooroo_transaction_id text,
+    confirm_source text NOT NULL,
+    completed_at timestamp with time zone NOT NULL,
+    report_payload jsonb NOT NULL,
+    report_hash text NOT NULL,
+    ack_state text DEFAULT 'PENDING'::text NOT NULL,
+    acked_at timestamp with time zone,
+    ack_note text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ck_report_ack CHECK (((ack_state = 'PENDING'::text) = (acked_at IS NULL))),
+    CONSTRAINT ck_report_direction CHECK (((direction = 'CREDIT'::text) = (deposit_txn_id IS NOT NULL))),
+    CONSTRAINT ck_report_subject CHECK (((deposit_txn_id IS NULL) <> (withdrawal_id IS NULL))),
+    CONSTRAINT completion_report_ack_state_check CHECK ((ack_state = ANY (ARRAY['PENDING'::text, 'CONFIRMED'::text, 'DISCREPANCY'::text]))),
+    CONSTRAINT completion_report_amount_check CHECK ((amount > (0)::numeric)),
+    CONSTRAINT completion_report_confirm_source_check CHECK ((btrim(confirm_source) <> ''::text)),
+    CONSTRAINT completion_report_currency_check CHECK (((currency = btrim(currency)) AND (currency <> ''::text))),
+    CONSTRAINT completion_report_direction_check CHECK ((direction = ANY (ARRAY['CREDIT'::text, 'DEBIT'::text]))),
+    CONSTRAINT completion_report_report_hash_check CHECK ((report_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT completion_report_report_payload_check CHECK ((jsonb_typeof(report_payload) = 'object'::text))
+);
+
+CREATE TABLE risk.dict_decision_source (
+    code text NOT NULL,
+    name text NOT NULL,
+    description text NOT NULL,
+    sort_order smallint NOT NULL
+);
+
+CREATE TABLE risk.dict_inbox_result (
+    code text NOT NULL,
+    name text NOT NULL,
+    description text NOT NULL,
+    sort_order smallint NOT NULL
+);
+
+CREATE TABLE risk.dict_risk_status (
+    code text NOT NULL,
+    name text NOT NULL,
+    description text NOT NULL,
+    sort_order smallint NOT NULL
+);
+
+CREATE TABLE risk.review_decision_inbox (
+    inbox_id bigint NOT NULL,
+    request_no text NOT NULL,
+    decision text NOT NULL,
+    reason text,
+    vendor_ref text,
+    payload_hash text NOT NULL,
+    vendor_event_id text NOT NULL,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    review_id uuid,
+    processing_state text DEFAULT 'PENDING'::text NOT NULL,
+    result text,
+    processed_at timestamp with time zone,
+    CONSTRAINT ck_decision_inbox_done CHECK (((processing_state = 'DONE'::text) = ((result IS NOT NULL) AND (processed_at IS NOT NULL)))),
+    CONSTRAINT review_decision_inbox_decision_check CHECK ((decision = ANY (ARRAY['APPROVED'::text, 'REJECTED'::text]))),
+    CONSTRAINT review_decision_inbox_payload_hash_check CHECK ((btrim(payload_hash) <> ''::text)),
+    CONSTRAINT review_decision_inbox_processing_state_check CHECK ((processing_state = ANY (ARRAY['PENDING'::text, 'DONE'::text]))),
+    CONSTRAINT review_decision_inbox_request_no_check CHECK ((btrim(request_no) <> ''::text)),
+    CONSTRAINT review_decision_inbox_vendor_event_id_check CHECK ((btrim(vendor_event_id) <> ''::text))
+);
+
+ALTER TABLE risk.review_decision_inbox ALTER COLUMN inbox_id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME risk.review_decision_inbox_inbox_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+CREATE TABLE risk.risk_policy (
+    policy_id smallint NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    timeout_minutes_deposit smallint DEFAULT 15 NOT NULL,
+    timeout_minutes_withdrawal smallint DEFAULT 15 NOT NULL,
+    re_review_enabled boolean DEFAULT true NOT NULL,
+    override_min_timeouts smallint DEFAULT 1 NOT NULL,
+    completion_ack_overdue_minutes integer DEFAULT 60 NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid NOT NULL,
+    CONSTRAINT risk_policy_completion_ack_overdue_minutes_check CHECK ((completion_ack_overdue_minutes > 0)),
+    CONSTRAINT risk_policy_override_min_timeouts_check CHECK ((override_min_timeouts >= 1)),
+    CONSTRAINT risk_policy_policy_id_check CHECK ((policy_id = 1)),
+    CONSTRAINT risk_policy_timeout_minutes_deposit_check CHECK ((timeout_minutes_deposit > 0)),
+    CONSTRAINT risk_policy_timeout_minutes_withdrawal_check CHECK ((timeout_minutes_withdrawal > 0))
+);
+
+CREATE TABLE risk.risk_review (
+    review_id uuid NOT NULL,
+    request_no text NOT NULL,
+    deposit_txn_id uuid,
+    withdrawal_id uuid,
+    direction text NOT NULL,
+    customer_id uuid NOT NULL,
+    ledger_provider text NOT NULL,
+    ledger_cpty_org text NOT NULL,
+    ledger_cpty_account text NOT NULL,
+    currency text NOT NULL,
+    amount numeric(38,18) NOT NULL,
+    external_transaction_id text NOT NULL,
+    payload jsonb NOT NULL,
+    payload_hash text NOT NULL,
+    status text NOT NULL,
+    previous_review_id uuid,
+    decided_at timestamp with time zone,
+    expires_at timestamp with time zone NOT NULL,
+    decision_source text,
+    vendor_ref text,
+    decision_reason text,
+    approval_request_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid NOT NULL,
+    CONSTRAINT ck_review_approved CHECK (((status <> 'APPROVED'::text) OR ((decision_source = 'VENDOR'::text) AND (vendor_ref IS NOT NULL) AND (btrim(vendor_ref) <> ''::text)) OR ((decision_source = 'LOCAL_APPROVAL'::text) AND (approval_request_id IS NOT NULL) AND (decision_reason IS NOT NULL) AND (btrim(decision_reason) <> ''::text)))),
+    CONSTRAINT ck_review_decided CHECK ((((status <> ALL (ARRAY['APPROVED'::text, 'REJECTED'::text])) OR ((decided_at IS NOT NULL) AND (decision_source IS NOT NULL))) AND ((status <> ALL (ARRAY['SENT'::text, 'TIMEOUT'::text])) OR (decided_at IS NULL)))),
+    CONSTRAINT ck_review_direction CHECK (((direction = 'CREDIT'::text) = (deposit_txn_id IS NOT NULL))),
+    CONSTRAINT ck_review_rejected CHECK (((status <> 'REJECTED'::text) OR (decision_source = 'VENDOR'::text))),
+    CONSTRAINT ck_review_subject CHECK (((deposit_txn_id IS NULL) <> (withdrawal_id IS NULL))),
+    CONSTRAINT risk_review_amount_check CHECK ((amount > (0)::numeric)),
+    CONSTRAINT risk_review_currency_check CHECK (((currency = btrim(currency)) AND (currency <> ''::text))),
+    CONSTRAINT risk_review_direction_check CHECK ((direction = ANY (ARRAY['CREDIT'::text, 'DEBIT'::text]))),
+    CONSTRAINT risk_review_external_transaction_id_check CHECK ((btrim(external_transaction_id) <> ''::text)),
+    CONSTRAINT risk_review_ledger_cpty_account_check CHECK ((btrim(ledger_cpty_account) <> ''::text)),
+    CONSTRAINT risk_review_ledger_cpty_org_check CHECK ((btrim(ledger_cpty_org) <> ''::text)),
+    CONSTRAINT risk_review_ledger_provider_check CHECK ((btrim(ledger_provider) <> ''::text)),
+    CONSTRAINT risk_review_payload_check CHECK ((jsonb_typeof(payload) = 'object'::text)),
+    CONSTRAINT risk_review_payload_hash_check CHECK ((payload_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT risk_review_request_no_check CHECK ((request_no ~ '^\S+$'::text))
+);
+
+CREATE VIEW risk.v_completion_ack_result WITH (security_barrier='true') AS
+ SELECT i.request_no,
+    i.vendor_event_id,
+    i.received_at,
+    i.processing_state,
+    i.result,
+    i.processed_at
+   FROM risk.completion_ack_inbox i;
+
+CREATE VIEW risk.v_completion_report WITH (security_barrier='true') AS
+ SELECT c.request_no,
+    c.direction,
+    c.currency,
+    c.amount,
+    c.external_transaction_id,
+    c.rooroo_transaction_id,
+    c.confirm_source,
+    c.completed_at,
+    c.report_hash,
+    c.report_payload
+   FROM risk.completion_report c
+  WHERE ((c.ack_state = 'PENDING'::text) AND ( SELECT p.enabled
+           FROM risk.risk_policy p
+          WHERE (p.policy_id = 1)));
+
+CREATE VIEW risk.v_inbox_result WITH (security_barrier='true') AS
+ SELECT i.request_no,
+    i.vendor_event_id,
+    i.received_at,
+    i.processing_state,
+    i.result,
+    i.processed_at
+   FROM risk.review_decision_inbox i;
+
+CREATE VIEW risk.v_open_review WITH (security_barrier='true') AS
+ SELECT r.request_no,
+    r.direction,
+    r.payload,
+    r.payload_hash,
+    r.created_at,
+    r.expires_at,
+    (r.payload ->> 'resubmission_of'::text) AS resubmission_of
+   FROM risk.risk_review r
+  WHERE ((r.status = 'SENT'::text) AND (r.expires_at > now()) AND ( SELECT p.enabled
+           FROM risk.risk_policy p
+          WHERE (p.policy_id = 1)));
 
 
 -- ======================================================================================
@@ -2052,9 +2787,13 @@ CREATE UNIQUE INDEX ux_request_pending_entry ON iam.approval_request USING btree
 
 CREATE UNIQUE INDEX ux_request_pending_manual_entry ON iam.approval_request USING btree (((proposed_data ->> 'event_id'::text))) WHERE ((status = 'PENDING'::text) AND (request_type = 'MANUAL_ENTRY'::text));
 
+CREATE UNIQUE INDEX ux_request_pending_risk_override ON iam.approval_request USING btree (((proposed_data ->> 'review_id'::text))) WHERE ((status = 'PENDING'::text) AND (request_type = 'RISK_OVERRIDE'::text));
+
 CREATE UNIQUE INDEX ux_request_pending_txn ON iam.approval_request USING btree (txn_id) WHERE ((status = 'PENDING'::text) AND (request_type = ANY (ARRAY['DEPOSIT_ASSIGN_CUSTOMER'::text, 'MANUAL_CONFIRM'::text])));
 
 CREATE UNIQUE INDEX ux_request_pending_user ON iam.approval_request USING btree (target_user_id, request_type, COALESCE(role_id, target_user_id)) WHERE ((status = 'PENDING'::text) AND (target_user_id IS NOT NULL));
+
+CREATE UNIQUE INDEX ux_request_pending_withdrawal ON iam.approval_request USING btree (((proposed_data ->> 'event_id'::text))) WHERE ((status = 'PENDING'::text) AND (request_type = 'WITHDRAWAL_ENTRY'::text));
 
 CREATE UNIQUE INDEX ux_user_email ON iam.user_account USING btree (email) WHERE (email IS NOT NULL);
 
@@ -2345,6 +3084,18 @@ ALTER TABLE ONLY stp.dict_txn_status
 ALTER TABLE ONLY stp.dict_wc_reason
     ADD CONSTRAINT dict_wc_reason_pkey PRIMARY KEY (code);
 
+ALTER TABLE ONLY stp.dict_withdrawal_status
+    ADD CONSTRAINT dict_withdrawal_status_pkey PRIMARY KEY (code);
+
+ALTER TABLE ONLY stp.history_event_backfill
+    ADD CONSTRAINT history_event_backfill_pkey PRIMARY KEY (ledger_provider, ledger_cpty_org, ledger_cpty_account);
+
+ALTER TABLE ONLY stp.history_event
+    ADD CONSTRAINT history_event_pkey PRIMARY KEY (transaction_id);
+
+ALTER TABLE ONLY stp.history_event_sync_state
+    ADD CONSTRAINT history_event_sync_state_pkey PRIMARY KEY (id);
+
 ALTER TABLE ONLY stp.ledger_balance
     ADD CONSTRAINT ledger_balance_pkey PRIMARY KEY (ledger_provider, ledger_cpty_org, ledger_cpty_account, currency);
 
@@ -2375,6 +3126,27 @@ ALTER TABLE ONLY stp.rooroo_call_log
 ALTER TABLE ONLY stp.deposit_transaction
     ADD CONSTRAINT uq_txn_channel_provider_txn UNIQUE (channel_code, provider_txn_id);
 
+ALTER TABLE ONLY stp.withdrawal_rooroo_call
+    ADD CONSTRAINT uq_withdrawal_call UNIQUE (withdrawal_id, attempt_no, endpoint);
+
+ALTER TABLE ONLY stp.withdrawal_entry_lock
+    ADD CONSTRAINT withdrawal_entry_lock_pkey PRIMARY KEY (customer_id);
+
+ALTER TABLE ONLY stp.withdrawal_rooroo_call
+    ADD CONSTRAINT withdrawal_rooroo_call_pkey PRIMARY KEY (call_id);
+
+ALTER TABLE ONLY stp.withdrawal_status_history
+    ADD CONSTRAINT withdrawal_status_history_pkey PRIMARY KEY (history_id);
+
+ALTER TABLE ONLY stp.withdrawal_transaction
+    ADD CONSTRAINT withdrawal_transaction_pkey PRIMARY KEY (withdrawal_id);
+
+ALTER TABLE ONLY stp.zai_credential
+    ADD CONSTRAINT zai_credential_pkey PRIMARY KEY (credential_id);
+
+ALTER TABLE ONLY stp.zai_customer_link
+    ADD CONSTRAINT zai_customer_link_pkey PRIMARY KEY (link_id);
+
 CREATE INDEX ix_attempt_approved_by ON stp.customer_match_attempt USING btree (approved_by) WHERE (approved_by IS NOT NULL);
 
 CREATE INDEX ix_attempt_customer ON stp.customer_match_attempt USING btree (customer_id) WHERE (customer_id IS NOT NULL);
@@ -2391,7 +3163,17 @@ CREATE INDEX ix_call_result ON stp.rooroo_call_log USING btree (result, called_a
 
 CREATE INDEX ix_candidate_entry ON stp.customer_match_candidate USING btree (whitelist_entry_id, customer_id);
 
+CREATE INDEX ix_entry_lock_held_by ON stp.withdrawal_entry_lock USING btree (held_by);
+
 CREATE INDEX ix_history_changed_by ON stp.status_history USING btree (changed_by, changed_at);
+
+CREATE INDEX ix_history_event_created ON stp.history_event USING btree (created_date DESC);
+
+CREATE INDEX ix_history_event_currency ON stp.history_event USING btree (currency);
+
+CREATE INDEX ix_history_event_external ON stp.history_event USING btree (external_transaction_id);
+
+CREATE INDEX ix_history_event_ledger ON stp.history_event USING btree (ledger_cpty_org, ledger_cpty_account);
 
 CREATE INDEX ix_history_txn ON stp.status_history USING btree (txn_id, changed_at);
 
@@ -2417,6 +3199,8 @@ CREATE INDEX ix_txn_crypto_hash_ci ON stp.deposit_transaction USING btree (netwo
 
 CREATE INDEX ix_txn_customer ON stp.deposit_transaction USING btree (customer_id, created_at);
 
+CREATE INDEX ix_txn_provider_txn_id ON stp.deposit_transaction USING btree (provider_txn_id);
+
 CREATE INDEX ix_txn_retry_due ON stp.deposit_transaction USING btree (next_retry_at) WHERE ((status = 'PROCESSING'::text) AND (next_retry_at IS NOT NULL));
 
 CREATE INDEX ix_txn_sender_account ON stp.deposit_transaction USING btree (sender_institution_code, sender_account_number) WHERE (sender_institution_code IS NOT NULL);
@@ -2431,9 +3215,39 @@ CREATE INDEX ix_txn_wc_reason ON stp.deposit_transaction USING btree (wc_reason,
 
 CREATE INDEX ix_txn_whitelist_entry ON stp.deposit_transaction USING btree (whitelist_entry_id, customer_id);
 
+CREATE INDEX ix_withdrawal_approval ON stp.withdrawal_transaction USING btree (approval_request_id) WHERE (approval_request_id IS NOT NULL);
+
+CREATE INDEX ix_withdrawal_approved_by ON stp.withdrawal_transaction USING btree (approved_by) WHERE (approved_by IS NOT NULL);
+
+CREATE INDEX ix_withdrawal_call_order ON stp.withdrawal_rooroo_call USING btree (withdrawal_id, call_id);
+
+CREATE INDEX ix_withdrawal_call_result ON stp.withdrawal_rooroo_call USING btree (result, called_at);
+
+CREATE INDEX ix_withdrawal_customer ON stp.withdrawal_transaction USING btree (customer_id, created_at DESC);
+
+CREATE INDEX ix_withdrawal_entered_by ON stp.withdrawal_transaction USING btree (entered_by);
+
+CREATE INDEX ix_withdrawal_history ON stp.withdrawal_status_history USING btree (withdrawal_id, changed_at);
+
+CREATE INDEX ix_withdrawal_history_by ON stp.withdrawal_status_history USING btree (changed_by);
+
+CREATE INDEX ix_withdrawal_reserving ON stp.withdrawal_transaction USING btree (customer_id, currency) WHERE (status = ANY (ARRAY['PENDING'::text, 'PROCESSING'::text, 'NEEDS_REVIEW'::text]));
+
+CREATE INDEX ix_withdrawal_resolved_by ON stp.withdrawal_transaction USING btree (resolved_by) WHERE (resolved_by IS NOT NULL);
+
+CREATE INDEX ix_withdrawal_status ON stp.withdrawal_transaction USING btree (status, created_at DESC);
+
+CREATE INDEX ix_zai_credential_created_by ON stp.zai_credential USING btree (created_by);
+
+CREATE INDEX ix_zai_credential_enabled_by ON stp.zai_credential USING btree (enabled_by) WHERE (enabled_by IS NOT NULL);
+
+CREATE INDEX ix_zai_link_created_by ON stp.zai_customer_link USING btree (created_by);
+
 CREATE UNIQUE INDEX ux_attempt_request ON stp.customer_match_attempt USING btree (approval_request_id) WHERE (approval_request_id IS NOT NULL);
 
 CREATE UNIQUE INDEX ux_call_success ON stp.rooroo_call_log USING btree (txn_id, call_type) WHERE ((result = 'SUCCESS'::text) AND (call_type = ANY (ARRAY['CREATE_DEPOSIT'::text, 'CONFIRM_DEPOSIT'::text])));
+
+CREATE UNIQUE INDEX ux_entry_lock_token ON stp.withdrawal_entry_lock USING btree (session_token);
 
 CREATE UNIQUE INDEX ux_match_record_matched ON stp.deposit_match USING btree (rooroo_record_id) WHERE (match_status = 'MATCHED'::text);
 
@@ -2442,6 +3256,20 @@ CREATE UNIQUE INDEX ux_match_request ON stp.deposit_match USING btree (approval_
 CREATE UNIQUE INDEX ux_match_txn_matched ON stp.deposit_match USING btree (txn_id) WHERE (match_status = 'MATCHED'::text);
 
 CREATE UNIQUE INDEX ux_txn_manual_txn_id_ci ON stp.deposit_transaction USING btree (upper(provider_txn_id)) WHERE (channel_code = 'MANUAL'::text);
+
+CREATE UNIQUE INDEX ux_withdrawal_external_id ON stp.withdrawal_transaction USING btree (lower(external_transaction_id));
+
+CREATE UNIQUE INDEX ux_withdrawal_idempotency ON stp.withdrawal_transaction USING btree (idempotency_key);
+
+CREATE UNIQUE INDEX ux_zai_credential_name ON stp.zai_credential USING btree (lower(name));
+
+CREATE UNIQUE INDEX ux_zai_credential_one_enabled ON stp.zai_credential USING btree ((true)) WHERE enabled;
+
+CREATE UNIQUE INDEX ux_zai_link_customer ON stp.zai_customer_link USING btree (customer_id, environment);
+
+CREATE UNIQUE INDEX ux_zai_link_user ON stp.zai_customer_link USING btree (environment, zai_user_id);
+
+CREATE UNIQUE INDEX ux_zai_link_wallet ON stp.zai_customer_link USING btree (environment, wallet_account_id) WHERE (wallet_account_id IS NOT NULL);
 
 CREATE TRIGGER trg_attempt_append_only BEFORE DELETE OR UPDATE ON stp.customer_match_attempt FOR EACH ROW EXECUTE FUNCTION stp.forbid_change();
 
@@ -2454,6 +3282,10 @@ CREATE CONSTRAINT TRIGGER trg_audit_manual_attempt AFTER INSERT ON stp.customer_
 CREATE CONSTRAINT TRIGGER trg_audit_manual_match AFTER INSERT ON stp.deposit_match DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.match_method = 'MANUAL'::text)) EXECUTE FUNCTION audit.require_event();
 
 CREATE CONSTRAINT TRIGGER trg_audit_rooroo_connection AFTER INSERT OR DELETE OR UPDATE ON stp.rooroo_connection DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION audit.require_event();
+
+CREATE CONSTRAINT TRIGGER trg_audit_zai_credential AFTER INSERT OR DELETE OR UPDATE ON stp.zai_credential DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION audit.require_event();
+
+CREATE CONSTRAINT TRIGGER trg_audit_zai_customer_link AFTER INSERT OR DELETE OR UPDATE ON stp.zai_customer_link DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION audit.require_event();
 
 CREATE TRIGGER trg_call_log_append_only BEFORE DELETE OR UPDATE ON stp.rooroo_call_log FOR EACH ROW EXECUTE FUNCTION stp.forbid_change();
 
@@ -2498,6 +3330,119 @@ CREATE TRIGGER trg_txn_normalise_sender BEFORE INSERT ON stp.deposit_transaction
 CREATE CONSTRAINT TRIGGER trg_txn_raw_message_converted AFTER INSERT ON stp.deposit_transaction DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION raw.check_converted_matches_deposit();
 
 CREATE TRIGGER trg_txn_sender_frozen BEFORE UPDATE OF sender_institution_code, sender_account_number ON stp.deposit_transaction FOR EACH ROW EXECUTE FUNCTION stp.deposit_sender_frozen();
+
+CREATE TRIGGER trg_withdrawal_call_append_only BEFORE DELETE OR UPDATE ON stp.withdrawal_rooroo_call FOR EACH ROW EXECUTE FUNCTION stp.forbid_change();
+
+CREATE TRIGGER trg_withdrawal_call_no_truncate BEFORE TRUNCATE ON stp.withdrawal_rooroo_call FOR EACH STATEMENT EXECUTE FUNCTION stp.forbid_change();
+
+CREATE TRIGGER trg_withdrawal_check_insert BEFORE INSERT ON stp.withdrawal_transaction FOR EACH ROW EXECUTE FUNCTION stp.withdrawal_check_insert();
+
+CREATE TRIGGER trg_withdrawal_guard BEFORE UPDATE ON stp.withdrawal_transaction FOR EACH ROW EXECUTE FUNCTION stp.withdrawal_guard();
+
+CREATE TRIGGER trg_withdrawal_history_append_only BEFORE DELETE OR UPDATE ON stp.withdrawal_status_history FOR EACH ROW EXECUTE FUNCTION stp.forbid_change();
+
+CREATE TRIGGER trg_withdrawal_history_no_truncate BEFORE TRUNCATE ON stp.withdrawal_status_history FOR EACH STATEMENT EXECUTE FUNCTION stp.forbid_change();
+
+CREATE TRIGGER trg_zai_credential_guard BEFORE UPDATE ON stp.zai_credential FOR EACH ROW EXECUTE FUNCTION stp.zai_credential_guard();
+
+CREATE TRIGGER trg_zai_credential_no_truncate BEFORE TRUNCATE ON stp.zai_credential FOR EACH STATEMENT EXECUTE FUNCTION stp.forbid_change();
+
+CREATE TRIGGER trg_zai_customer_link_guard BEFORE UPDATE ON stp.zai_customer_link FOR EACH ROW EXECUTE FUNCTION stp.zai_customer_link_guard();
+
+CREATE TRIGGER trg_zai_customer_link_no_truncate BEFORE TRUNCATE ON stp.zai_customer_link FOR EACH STATEMENT EXECUTE FUNCTION stp.forbid_change();
+
+
+-- ======================================================================================
+-- schema risk：主键、唯一约束、检查约束、索引、触发器
+-- ======================================================================================
+
+ALTER TABLE ONLY risk.completion_ack_inbox
+    ADD CONSTRAINT completion_ack_inbox_pkey PRIMARY KEY (inbox_id);
+
+ALTER TABLE ONLY risk.completion_report
+    ADD CONSTRAINT completion_report_deposit_txn_id_key UNIQUE (deposit_txn_id);
+
+ALTER TABLE ONLY risk.completion_report
+    ADD CONSTRAINT completion_report_pkey PRIMARY KEY (report_id);
+
+ALTER TABLE ONLY risk.completion_report
+    ADD CONSTRAINT completion_report_request_no_key UNIQUE (request_no);
+
+ALTER TABLE ONLY risk.completion_report
+    ADD CONSTRAINT completion_report_withdrawal_id_key UNIQUE (withdrawal_id);
+
+ALTER TABLE ONLY risk.dict_decision_source
+    ADD CONSTRAINT dict_decision_source_pkey PRIMARY KEY (code);
+
+ALTER TABLE ONLY risk.dict_inbox_result
+    ADD CONSTRAINT dict_inbox_result_pkey PRIMARY KEY (code);
+
+ALTER TABLE ONLY risk.dict_risk_status
+    ADD CONSTRAINT dict_risk_status_pkey PRIMARY KEY (code);
+
+ALTER TABLE ONLY risk.review_decision_inbox
+    ADD CONSTRAINT review_decision_inbox_pkey PRIMARY KEY (inbox_id);
+
+ALTER TABLE ONLY risk.risk_policy
+    ADD CONSTRAINT risk_policy_pkey PRIMARY KEY (policy_id);
+
+ALTER TABLE ONLY risk.risk_review
+    ADD CONSTRAINT risk_review_pkey PRIMARY KEY (review_id);
+
+ALTER TABLE ONLY risk.risk_review
+    ADD CONSTRAINT risk_review_request_no_key UNIQUE (request_no);
+
+ALTER TABLE ONLY risk.completion_ack_inbox
+    ADD CONSTRAINT uq_ack_inbox_event UNIQUE (request_no, vendor_event_id);
+
+ALTER TABLE ONLY risk.review_decision_inbox
+    ADD CONSTRAINT uq_decision_inbox_event UNIQUE (request_no, vendor_event_id);
+
+CREATE INDEX ix_ack_inbox_pending ON risk.completion_ack_inbox USING btree (inbox_id) WHERE (processing_state = 'PENDING'::text);
+
+CREATE INDEX ix_ack_inbox_report ON risk.completion_ack_inbox USING btree (report_id) WHERE (report_id IS NOT NULL);
+
+CREATE INDEX ix_decision_inbox_pending ON risk.review_decision_inbox USING btree (inbox_id) WHERE (processing_state = 'PENDING'::text);
+
+CREATE INDEX ix_decision_inbox_review ON risk.review_decision_inbox USING btree (review_id) WHERE (review_id IS NOT NULL);
+
+CREATE INDEX ix_report_pending ON risk.completion_report USING btree (created_at) WHERE (ack_state = 'PENDING'::text);
+
+CREATE INDEX ix_report_review ON risk.completion_report USING btree (review_id);
+
+CREATE INDEX ix_review_deposit ON risk.risk_review USING btree (deposit_txn_id, created_at) WHERE (deposit_txn_id IS NOT NULL);
+
+CREATE INDEX ix_review_expiry ON risk.risk_review USING btree (expires_at) WHERE (status = 'SENT'::text);
+
+CREATE INDEX ix_review_previous ON risk.risk_review USING btree (previous_review_id) WHERE (previous_review_id IS NOT NULL);
+
+CREATE INDEX ix_review_withdrawal ON risk.risk_review USING btree (withdrawal_id, created_at) WHERE (withdrawal_id IS NOT NULL);
+
+CREATE UNIQUE INDEX ux_review_active_deposit ON risk.risk_review USING btree (deposit_txn_id) WHERE ((status = ANY (ARRAY['SENT'::text, 'APPROVED'::text])) AND (deposit_txn_id IS NOT NULL));
+
+CREATE UNIQUE INDEX ux_review_active_withdrawal ON risk.risk_review USING btree (withdrawal_id) WHERE ((status = ANY (ARRAY['SENT'::text, 'APPROVED'::text])) AND (withdrawal_id IS NOT NULL));
+
+CREATE TRIGGER trg_ack_inbox_guard BEFORE DELETE OR UPDATE ON risk.completion_ack_inbox FOR EACH ROW EXECUTE FUNCTION risk.ack_inbox_guard();
+
+CREATE TRIGGER trg_ack_inbox_no_truncate BEFORE TRUNCATE ON risk.completion_ack_inbox FOR EACH STATEMENT EXECUTE FUNCTION risk.forbid_change();
+
+CREATE CONSTRAINT TRIGGER trg_audit_risk_policy AFTER INSERT OR DELETE OR UPDATE ON risk.risk_policy DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION audit.require_event();
+
+CREATE TRIGGER trg_decision_inbox_guard BEFORE DELETE OR UPDATE ON risk.review_decision_inbox FOR EACH ROW EXECUTE FUNCTION risk.decision_inbox_guard();
+
+CREATE TRIGGER trg_decision_inbox_no_truncate BEFORE TRUNCATE ON risk.review_decision_inbox FOR EACH STATEMENT EXECUTE FUNCTION risk.forbid_change();
+
+CREATE TRIGGER trg_report_guard BEFORE DELETE OR UPDATE ON risk.completion_report FOR EACH ROW EXECUTE FUNCTION risk.report_guard();
+
+CREATE TRIGGER trg_report_no_truncate BEFORE TRUNCATE ON risk.completion_report FOR EACH STATEMENT EXECUTE FUNCTION risk.forbid_change();
+
+CREATE TRIGGER trg_review_guard BEFORE DELETE OR UPDATE ON risk.risk_review FOR EACH ROW EXECUTE FUNCTION risk.review_guard();
+
+CREATE TRIGGER trg_review_no_truncate BEFORE TRUNCATE ON risk.risk_review FOR EACH STATEMENT EXECUTE FUNCTION risk.forbid_change();
+
+CREATE TRIGGER trg_risk_policy_no_delete BEFORE DELETE ON risk.risk_policy FOR EACH ROW EXECUTE FUNCTION risk.forbid_change();
+
+CREATE TRIGGER trg_risk_policy_no_truncate BEFORE TRUNCATE ON risk.risk_policy FOR EACH STATEMENT EXECUTE FUNCTION risk.forbid_change();
 
 
 -- ======================================================================================
@@ -2857,26 +3802,114 @@ ALTER TABLE ONLY stp.status_history
 ALTER TABLE ONLY stp.status_history
     ADD CONSTRAINT status_history_wc_reason_fkey FOREIGN KEY (wc_reason) REFERENCES stp.dict_wc_reason(code) ON DELETE RESTRICT;
 
+ALTER TABLE ONLY stp.withdrawal_entry_lock
+    ADD CONSTRAINT withdrawal_entry_lock_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES customer.customer(customer_id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY stp.withdrawal_entry_lock
+    ADD CONSTRAINT withdrawal_entry_lock_held_by_fkey FOREIGN KEY (held_by) REFERENCES iam.user_account(user_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_rooroo_call
+    ADD CONSTRAINT withdrawal_rooroo_call_result_fkey FOREIGN KEY (result) REFERENCES stp.dict_call_result(code) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_rooroo_call
+    ADD CONSTRAINT withdrawal_rooroo_call_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES stp.withdrawal_transaction(withdrawal_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_status_history
+    ADD CONSTRAINT withdrawal_status_history_changed_by_fkey FOREIGN KEY (changed_by) REFERENCES iam.user_account(user_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_status_history
+    ADD CONSTRAINT withdrawal_status_history_from_status_fkey FOREIGN KEY (from_status) REFERENCES stp.dict_withdrawal_status(code) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_status_history
+    ADD CONSTRAINT withdrawal_status_history_to_status_fkey FOREIGN KEY (to_status) REFERENCES stp.dict_withdrawal_status(code) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_status_history
+    ADD CONSTRAINT withdrawal_status_history_withdrawal_id_fkey FOREIGN KEY (withdrawal_id) REFERENCES stp.withdrawal_transaction(withdrawal_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_transaction
+    ADD CONSTRAINT withdrawal_transaction_approval_request_id_fkey FOREIGN KEY (approval_request_id) REFERENCES iam.approval_request(request_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_transaction
+    ADD CONSTRAINT withdrawal_transaction_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES iam.user_account(user_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_transaction
+    ADD CONSTRAINT withdrawal_transaction_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES customer.customer(customer_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_transaction
+    ADD CONSTRAINT withdrawal_transaction_entered_by_fkey FOREIGN KEY (entered_by) REFERENCES iam.user_account(user_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_transaction
+    ADD CONSTRAINT withdrawal_transaction_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES iam.user_account(user_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.withdrawal_transaction
+    ADD CONSTRAINT withdrawal_transaction_status_fkey FOREIGN KEY (status) REFERENCES stp.dict_withdrawal_status(code) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.zai_credential
+    ADD CONSTRAINT zai_credential_created_by_fkey FOREIGN KEY (created_by) REFERENCES iam.user_account(user_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.zai_credential
+    ADD CONSTRAINT zai_credential_enabled_by_fkey FOREIGN KEY (enabled_by) REFERENCES iam.user_account(user_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.zai_customer_link
+    ADD CONSTRAINT zai_customer_link_created_by_fkey FOREIGN KEY (created_by) REFERENCES iam.user_account(user_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY stp.zai_customer_link
+    ADD CONSTRAINT zai_customer_link_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES customer.customer(customer_id) ON DELETE RESTRICT;
+
+-- risk
+ALTER TABLE ONLY risk.completion_ack_inbox
+    ADD CONSTRAINT completion_ack_inbox_report_id_fkey FOREIGN KEY (report_id) REFERENCES risk.completion_report(report_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY risk.completion_ack_inbox
+    ADD CONSTRAINT completion_ack_inbox_result_fkey FOREIGN KEY (result) REFERENCES risk.dict_inbox_result(code) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY risk.completion_report
+    ADD CONSTRAINT completion_report_review_id_fkey FOREIGN KEY (review_id) REFERENCES risk.risk_review(review_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY risk.review_decision_inbox
+    ADD CONSTRAINT review_decision_inbox_result_fkey FOREIGN KEY (result) REFERENCES risk.dict_inbox_result(code) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY risk.review_decision_inbox
+    ADD CONSTRAINT review_decision_inbox_review_id_fkey FOREIGN KEY (review_id) REFERENCES risk.risk_review(review_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY risk.risk_review
+    ADD CONSTRAINT risk_review_decision_source_fkey FOREIGN KEY (decision_source) REFERENCES risk.dict_decision_source(code) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY risk.risk_review
+    ADD CONSTRAINT risk_review_previous_review_id_fkey FOREIGN KEY (previous_review_id) REFERENCES risk.risk_review(review_id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY risk.risk_review
+    ADD CONSTRAINT risk_review_status_fkey FOREIGN KEY (status) REFERENCES risk.dict_risk_status(code) ON DELETE RESTRICT;
+
 
 -- ======================================================================================
 -- 字典表数据（全部 dict_* 表；iam.permission 被 iam.dict_request_type 引用，一并列出）
 -- 来源：db/migrations 依次执行后的最新数据（已含后续迁移对字典值的新增、改名、删除）
 -- ======================================================================================
 
--- iam.dict_permission_group（5 行）
+-- iam.dict_permission_group（7 行）
 INSERT INTO iam.dict_permission_group (code, name, description, sort_order) VALUES
   ('DEPOSIT','Deposits','Deposit list, Waiting Confirm handling, manual confirm','1'),
   ('CUSTOMER','Customers','Customers and whitelist entries','2'),
   ('INBOUND','Inbound data','Raw messages, adaptor errors, channels','3'),
   ('ADMIN','Administration','Users, roles, security policy','4'),
-  ('AUDIT','Audit','Audit log','5');
+  ('AUDIT','Audit','Audit log','5'),
+  ('WITHDRAWAL','Withdrawals','Enter withdrawals by hand, approve them, resolve unconfirmed ones','6'),
+  ('RISK','Risk review','See risk reviews, re-review, and release a timed-out review with a second person','7');
 
--- iam.permission（15 行）
+-- iam.permission（22 行）
 INSERT INTO iam.permission (permission_code, perm_group, name, description, sort_order) VALUES
   ('DEPOSIT_VIEW','DEPOSIT','View deposits','List and open deposits, status history, RooRoo calls','1'),
+  ('RISK_VIEW','RISK','View risk reviews','See risk reviews, completion reports and the risk settings','1'),
+  ('WITHDRAWAL_ENTRY','WITHDRAWAL','Enter withdrawals','Enter a withdrawal by hand, take over or unlock a customer''s entry lock','1'),
   ('DEPOSIT_RESOLVE','DEPOSIT','Handle Waiting Confirm','Assign customer, query a RooRoo data ID, submit a manual confirm','2'),
+  ('RISK_MANAGE','RISK','Manage risk review','Send a rejected or timed-out item for review again, and change the risk settings','2'),
+  ('WITHDRAWAL_APPROVE','WITHDRAWAL','Approve withdrawals','Approve or reject a manual withdrawal entered by someone else','2'),
   ('DEPOSIT_APPROVE','DEPOSIT','Approve manual confirm','Approve or reject a manual confirm submitted by someone else','3'),
+  ('RISK_OVERRIDE_REQUEST','RISK','Request a local release','Ask for a timed-out review to be released locally; a second person must approve','3'),
+  ('WITHDRAWAL_RESOLVE','WITHDRAWAL','Resolve withdrawals','Close a withdrawal whose outcome was unknown: confirm debited or not debited','3'),
   ('DEPOSIT_MANUAL_ENTRY','DEPOSIT','Enter manual deposits','Add a fiat or crypto deposit by hand (MANUAL channel)','4'),
+  ('RISK_OVERRIDE_APPROVE','RISK','Approve a local release','Approve a local release requested by someone else','4'),
   ('CUSTOMER_VIEW','CUSTOMER','View customers','List customers and whitelist entries (account/address masked)','10'),
   ('CUSTOMER_VIEW_FULL','CUSTOMER','View full whitelist data','See unmasked account numbers and addresses; every view is logged','11'),
   ('CUSTOMER_EDIT','CUSTOMER','Edit customers','Request customer and whitelist changes; disable takes effect at once','12'),
@@ -2896,7 +3929,7 @@ INSERT INTO audit.dict_event_category (code, name, description, sort_order) VALU
   ('DATA_VIEW','Sensitive view','Opening unmasked whitelist data, raw messages, exports, audit searches','3'),
   ('SYSTEM','System and API','Webhooks received, RooRoo calls, matcher runs (summary; full bodies stay in raw/stp)','4');
 
--- audit.dict_event_type（32 行）
+-- audit.dict_event_type（48 行）
 INSERT INTO audit.dict_event_type (code, category, name, description, human_only, sort_order) VALUES
   ('LOGIN_SUCCEEDED','AUTH','Login succeeded','Session created','true','1'),
   ('LOGIN_FAILED','AUTH','Login failed','Wrong password, wrong TOTP code, unknown user or SSO error','true','2'),
@@ -2927,9 +3960,25 @@ INSERT INTO audit.dict_event_type (code, category, name, description, human_only
   ('WHITELIST_ACCOUNT_SHARED','DATA_CHANGE','Whitelist account shared','An operator confirmed a whitelist entry for an account another customer already uses; detail holds the other customers and the reason','true','41'),
   ('AUDIT_SEARCHED','DATA_VIEW','Audit log searched','Someone searched or exported the audit log','true','42'),
   ('WEBHOOK_RECEIVED','SYSTEM','Webhook received','A channel push was accepted, discarded as duplicate, or rejected','false','60'),
+  ('WITHDRAWAL_ENTERED','DATA_CHANGE','Withdrawal entered','An operator entered a withdrawal in the console; after_data holds the entry and the balance check','true','60'),
   ('ROOROO_CALLED','SYSTEM','RooRoo API called','A RooRoo call was made; links to stp.rooroo_call_log','false','61'),
+  ('WITHDRAWAL_ROOROO_CALLED','DATA_CHANGE','Withdrawal sent','The debit is about to be sent to RooRooEx; the external transaction id is fixed from here','false','61'),
   ('MATCH_RUN','SYSTEM','Matcher run','One matcher cycle: counts picked, matched, sent to Waiting Confirm','false','62'),
-  ('SYSTEM_ERROR','SYSTEM','System error','An unexpected error in a background job','false','63');
+  ('WITHDRAWAL_DONE','DATA_CHANGE','Withdrawal done','RooRooEx confirmed the debit','false','62'),
+  ('SYSTEM_ERROR','SYSTEM','System error','An unexpected error in a background job','false','63'),
+  ('WITHDRAWAL_FAILED','DATA_CHANGE','Withdrawal failed','RooRooEx refused the debit, or it was never sent; nothing was debited','false','63'),
+  ('WITHDRAWAL_NEEDS_REVIEW','DATA_CHANGE','Withdrawal needs review','The outcome of the debit is unknown or unconfirmed; it is not resent','false','64'),
+  ('WITHDRAWAL_RESOLVED','DATA_CHANGE','Withdrawal resolved','An operator closed a withdrawal that needed review: confirmed debited or not debited','true','65'),
+  ('WITHDRAWAL_LOCK_TAKEN_OVER','DATA_CHANGE','Entry lock taken over','An operator took over a customer''s withdrawal entry lock from another operator; detail names both','true','66'),
+  ('WITHDRAWAL_LOCK_UNLOCKED','DATA_CHANGE','Entry lock unlocked','An operator removed a customer''s withdrawal entry lock','true','67'),
+  ('RISK_POLICY_CHANGED','DATA_CHANGE','Risk policy changed','A control setting of the risk review changed; before_data and after_data hold it','true','70'),
+  ('RISK_DECISION_APPLIED','DATA_CHANGE','Risk decision applied','A risk decision moved a deposit to Waiting Confirm or back to Processing','false','71'),
+  ('RISK_OVERRIDE_APPROVED','DATA_CHANGE','Local release approved','Two people released a timed-out review locally; detail names the approval request','true','72'),
+  ('RISK_RE_REVIEW_REQUESTED','DATA_CHANGE','Re-review requested','An operator sent a rejected or timed-out item for review again','true','73'),
+  ('RISK_ACK_DISCREPANCY','DATA_CHANGE','Completion discrepancy','The risk party answered a completion report with a discrepancy; nothing was changed','false','74'),
+  ('WITHDRAWAL_CANCELLED','DATA_CHANGE','Withdrawal cancelled','An operator cancelled a pending withdrawal that the risk review had rejected or timed out','true','75'),
+  ('ZAI_CREDENTIAL_ENABLED','DATA_CHANGE','Zai credential switched on','An operator chose which Zai credential the system uses; detail names it and the one it replaced','true','80'),
+  ('ZAI_CALLED','SYSTEM','Zai API called','A call was made to Zai (a credential check: a token request); detail says whether it worked, never a token or a secret','false','81');
 
 -- audit.dict_outcome（3 行）
 INSERT INTO audit.dict_outcome (code, name, description, sort_order) VALUES
@@ -2979,7 +4028,7 @@ INSERT INTO iam.dict_request_status (code, name, description, is_final, sort_ord
   ('CANCELLED','Cancelled','Withdrawn by the requester; nothing changed','true','4'),
   ('EXPIRED','Expired','Not decided within the policy expiry; nothing changed','true','5');
 
--- iam.dict_request_type（11 行）
+-- iam.dict_request_type（13 行）
 INSERT INTO iam.dict_request_type (code, name, description, maker_permission, approve_permission, sort_order) VALUES
   ('CUSTOMER_CREATE','New customer','Create a customer (sets the RooRoo user ID credits go to)','CUSTOMER_EDIT','CUSTOMER_APPROVE','1'),
   ('CUSTOMER_UPDATE','Change customer','Change customer name or RooRoo user ID, or re-enable','CUSTOMER_EDIT','CUSTOMER_APPROVE','2'),
@@ -2991,7 +4040,9 @@ INSERT INTO iam.dict_request_type (code, name, description, maker_permission, ap
   ('USER_REACTIVATE','Re-enable user','Set a disabled user back to active','USER_MANAGE','USER_MANAGE','8'),
   ('ROLE_GRANT','Grant role','Give a role to a user','USER_MANAGE','USER_MANAGE','9'),
   ('CREDENTIAL_RESET','Password Reset','Reset a user''s password or TOTP, or link an SSO identity','USER_MANAGE','USER_MANAGE','10'),
-  ('MANUAL_ENTRY','Manual transaction','Enter a transaction by hand (a deposit now; withdrawals when they exist)','DEPOSIT_MANUAL_ENTRY','DEPOSIT_APPROVE','11');
+  ('MANUAL_ENTRY','Manual transaction','Enter a deposit by hand','DEPOSIT_MANUAL_ENTRY','DEPOSIT_APPROVE','11'),
+  ('WITHDRAWAL_ENTRY','Manual withdrawal','Enter a withdrawal by hand; approving it stores the order and sends the debit to RooRooEx','WITHDRAWAL_ENTRY','WITHDRAWAL_APPROVE','12'),
+  ('RISK_OVERRIDE','Local risk release','Release a timed-out risk review locally; approving it records the release, it moves no money by itself','RISK_OVERRIDE_REQUEST','RISK_OVERRIDE_APPROVE','13');
 
 -- iam.dict_secret_kind（6 行）
 INSERT INTO iam.dict_secret_kind (code, name, description, sort_order) VALUES
@@ -3034,6 +4085,30 @@ INSERT INTO raw.dict_error_resolution (code, name, description, sort_order) VALU
   ('OPEN','Open','Waiting for an operator or an adaptor fix','1'),
   ('REPROCESSED','Reprocessed','Sent through the adaptor again after a fix','2'),
   ('IGNORED','Ignored','Checked by an operator and closed without processing','3');
+
+-- risk.dict_decision_source（2 行）
+INSERT INTO risk.dict_decision_source (code, name, description, sort_order) VALUES
+  ('VENDOR','Risk party','Decided by the risk party through the inbox','1'),
+  ('LOCAL_APPROVAL','Local approval','Released by a two-person RISK_OVERRIDE approval after a timeout','2');
+
+-- risk.dict_inbox_result（8 行）
+INSERT INTO risk.dict_inbox_result (code, name, description, sort_order) VALUES
+  ('APPLIED','Applied','Took effect','1'),
+  ('UNKNOWN_REQUEST','Unknown request','No review or report has this request_no','2'),
+  ('MISMATCH','Mismatch','The echoed hash differs from ours; not applied','3'),
+  ('CONFLICT','Conflict','Contradicts a decision already made; not applied','4'),
+  ('IGNORED_TERMINAL','Ignored (final)','The review was superseded or the item is already closed','5'),
+  ('IGNORED_AFTER_LOCAL','Ignored (local)','Already released by local approval; the risk party''s answer is no longer accepted','6'),
+  ('CHANNEL_DISABLED','Channel disabled','risk_policy.enabled is false; not applied','7'),
+  ('IGNORED_ALREADY_ACKED','Ignored (acknowledged)','The report was already acknowledged; not overwritten','8');
+
+-- risk.dict_risk_status（5 行）
+INSERT INTO risk.dict_risk_status (code, name, description, sort_order) VALUES
+  ('SENT','Sent','Visible to the risk party; no decision yet','1'),
+  ('APPROVED','Approved','Released: by the risk party or by a local two-person approval','2'),
+  ('REJECTED','Rejected','The risk party refused; final','3'),
+  ('TIMEOUT','Timed out','No decision before expires_at; a late decision or a local override can still follow','4'),
+  ('SUPERSEDED','Superseded','Replaced by a newer review of the same item; final','5');
 
 -- stp.dict_call_result（3 行）
 INSERT INTO stp.dict_call_result (code, name, description, sort_order) VALUES
@@ -3079,11 +4154,12 @@ INSERT INTO stp.dict_rail (code, name, description, sort_order) VALUES
   ('FIAT','Fiat','Bank transfer deposit (account number, BSB, reference)','1'),
   ('CRYPTO','Crypto','On-chain deposit (address, network, tag)','2');
 
--- stp.dict_rooroo_source（3 行）
+-- stp.dict_rooroo_source（4 行）
 INSERT INTO stp.dict_rooroo_source (code, name, description, sort_order) VALUES
   ('CONFIRM_RESPONSE','Confirm response','Roo Confirm returned by the confirm API (step 8)','1'),
   ('MANUAL_QUERY','Manual query','Returned by the query API for an ID an operator entered','2'),
-  ('TRANSFER_RESPONSE','Transfer response','The answer to the deposit call itself: Integral confirms a credit in the same call','3');
+  ('TRANSFER_RESPONSE','Transfer response','The answer to the deposit call itself: Integral confirms a credit in the same call','3'),
+  ('EVENT_QUERY','Events query','Found in the events Integral reported for the deposit''s external transaction id, after the answer to the credit was lost','4');
 
 -- stp.dict_txn_status（5 行）
 INSERT INTO stp.dict_txn_status (code, name, description, is_final, sort_order) VALUES
@@ -3093,10 +4169,20 @@ INSERT INTO stp.dict_txn_status (code, name, description, is_final, sort_order) 
   ('DONE','Done','Credited and confirmed on RooRoo, or matched manually','true','4'),
   ('FAILED','Failed','Closed without crediting; rarely used','true','5');
 
--- stp.dict_wc_reason（5 行）
+-- stp.dict_wc_reason（7 行）
 INSERT INTO stp.dict_wc_reason (code, name, description, sort_order) VALUES
   ('NO_CUSTOMER_MATCH','Customer not matched','No active whitelist entry matches the sender details','1'),
   ('ROOROO_DEPOSIT_FAILED','RooRoo deposit failed','Create-deposit call still failing after retries','2'),
   ('OTHER','Other','Any other error; see status_history.note','5'),
   ('MULTIPLE_CUSTOMERS','Matches more than one customer','The sender details match active whitelist entries of different customers','6'),
-  ('CUSTOMER_SUSPENDED','Customer suspended or closed','Exactly one customer matched, but that customer is suspended or closed','7');
+  ('RISK_REJECTED','Risk rejected','The risk party refused this deposit; re-review or mark it failed','6'),
+  ('CUSTOMER_SUSPENDED','Customer suspended or closed','Exactly one customer matched, but that customer is suspended or closed','7'),
+  ('RISK_TIMEOUT','Risk timed out','The risk party did not answer in time; re-review, release locally, or mark it failed','7');
+
+-- stp.dict_withdrawal_status（5 行）
+INSERT INTO stp.dict_withdrawal_status (code, name, description, sort_order) VALUES
+  ('PENDING','Pending','Entered (and approved, if that is required); not yet sent to RooRooEx','1'),
+  ('PROCESSING','Processing','Being sent to RooRooEx; the attempt has been claimed','2'),
+  ('DONE','Done','RooRooEx confirmed the debit','3'),
+  ('FAILED','Failed','Refused by RooRooEx, or never sent; nothing was debited','4'),
+  ('NEEDS_REVIEW','Needs review','Outcome unknown or unconfirmed; never resent; funds stay reserved until an operator resolves it','5');

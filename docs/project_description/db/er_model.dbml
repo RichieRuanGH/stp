@@ -1,5 +1,5 @@
 // STP 数据库 ER 模型（DBML）
-// 生成日期 2026-10-21；来源：db/migrations 全部迁移依次执行后的最新结构
+// 生成日期 2026-11-23；来源：db/migrations 全部迁移依次执行后的最新结构
 // 可粘贴到 https://dbdiagram.io/d 查看；关系只写外键（含复合外键）；外键列本身唯一（含主键即外键）的写成一对一（-），其余为多对一（>）；外键列全部可空的写成可选（-? / >?，表示 0 或 1 个上级）。
 // 约定：主键 pk；唯一约束 unique；部分唯一索引与表达式索引在 indexes 中；检查约束见表的 Note。
 
@@ -67,7 +67,7 @@ Table audit.dict_event_type {
   }
 
   Note: '''
-  字典值（共 32 项，格式：代码 | 名称 | 说明 | 其他列）：
+  字典值（共 48 项，格式：代码 | 名称 | 说明 | 其他列）：
   - LOGIN_SUCCEEDED | Login succeeded | Session created | category="AUTH" | human_only=true
   - LOGIN_FAILED | Login failed | Wrong password, wrong TOTP code, unknown user or SSO error | category="AUTH" | human_only=true
   - ACCOUNT_LOCKED | Account locked | Too many failed logins | category="AUTH" | human_only=true
@@ -97,9 +97,25 @@ Table audit.dict_event_type {
   - WHITELIST_ACCOUNT_SHARED | Whitelist account shared | An operator confirmed a whitelist entry for an account another customer already uses; detail holds the other customers and the reason | category="DATA_CHANGE" | human_only=true
   - AUDIT_SEARCHED | Audit log searched | Someone searched or exported the audit log | category="DATA_VIEW" | human_only=true
   - WEBHOOK_RECEIVED | Webhook received | A channel push was accepted, discarded as duplicate, or rejected | category="SYSTEM" | human_only=false
+  - WITHDRAWAL_ENTERED | Withdrawal entered | An operator entered a withdrawal in the console; after_data holds the entry and the balance check | category="DATA_CHANGE" | human_only=true
   - ROOROO_CALLED | RooRoo API called | A RooRoo call was made; links to stp.rooroo_call_log | category="SYSTEM" | human_only=false
+  - WITHDRAWAL_ROOROO_CALLED | Withdrawal sent | The debit is about to be sent to RooRooEx; the external transaction id is fixed from here | category="DATA_CHANGE" | human_only=false
   - MATCH_RUN | Matcher run | One matcher cycle: counts picked, matched, sent to Waiting Confirm | category="SYSTEM" | human_only=false
+  - WITHDRAWAL_DONE | Withdrawal done | RooRooEx confirmed the debit | category="DATA_CHANGE" | human_only=false
   - SYSTEM_ERROR | System error | An unexpected error in a background job | category="SYSTEM" | human_only=false
+  - WITHDRAWAL_FAILED | Withdrawal failed | RooRooEx refused the debit, or it was never sent; nothing was debited | category="DATA_CHANGE" | human_only=false
+  - WITHDRAWAL_NEEDS_REVIEW | Withdrawal needs review | The outcome of the debit is unknown or unconfirmed; it is not resent | category="DATA_CHANGE" | human_only=false
+  - WITHDRAWAL_RESOLVED | Withdrawal resolved | An operator closed a withdrawal that needed review: confirmed debited or not debited | category="DATA_CHANGE" | human_only=true
+  - WITHDRAWAL_LOCK_TAKEN_OVER | Entry lock taken over | An operator took over a customer's withdrawal entry lock from another operator; detail names both | category="DATA_CHANGE" | human_only=true
+  - WITHDRAWAL_LOCK_UNLOCKED | Entry lock unlocked | An operator removed a customer's withdrawal entry lock | category="DATA_CHANGE" | human_only=true
+  - RISK_POLICY_CHANGED | Risk policy changed | A control setting of the risk review changed; before_data and after_data hold it | category="DATA_CHANGE" | human_only=true
+  - RISK_DECISION_APPLIED | Risk decision applied | A risk decision moved a deposit to Waiting Confirm or back to Processing | category="DATA_CHANGE" | human_only=false
+  - RISK_OVERRIDE_APPROVED | Local release approved | Two people released a timed-out review locally; detail names the approval request | category="DATA_CHANGE" | human_only=true
+  - RISK_RE_REVIEW_REQUESTED | Re-review requested | An operator sent a rejected or timed-out item for review again | category="DATA_CHANGE" | human_only=true
+  - RISK_ACK_DISCREPANCY | Completion discrepancy | The risk party answered a completion report with a discrepancy; nothing was changed | category="DATA_CHANGE" | human_only=false
+  - WITHDRAWAL_CANCELLED | Withdrawal cancelled | An operator cancelled a pending withdrawal that the risk review had rejected or timed out | category="DATA_CHANGE" | human_only=true
+  - ZAI_CREDENTIAL_ENABLED | Zai credential switched on | An operator chose which Zai credential the system uses; detail names it and the one it replaced | category="DATA_CHANGE" | human_only=true
+  - ZAI_CALLED | Zai API called | A call was made to Zai (a credential check: a token request); detail says whether it worked, never a token or a secret | category="SYSTEM" | human_only=false
 
   检查约束：
   - dict_event_type_code_check: CHECK ((code ~ '^[A-Z][A-Z0-9_]{2,63}$'::text))
@@ -371,8 +387,10 @@ Table iam.approval_request {
     customer_id [name: 'ux_request_pending_customer', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = \'CUSTOMER_UPDATE\'::text))']
     entry_id [name: 'ux_request_pending_entry', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = \'WHITELIST_UPDATE\'::text))']
     (`(proposed_data ->> 'event_id'::text)`) [name: 'ux_request_pending_manual_entry', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = \'MANUAL_ENTRY\'::text))']
+    (`(proposed_data ->> 'review_id'::text)`) [name: 'ux_request_pending_risk_override', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = \'RISK_OVERRIDE\'::text))']
     txn_id [name: 'ux_request_pending_txn', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = ANY (ARRAY[\'DEPOSIT_ASSIGN_CUSTOMER\'::text, \'MANUAL_CONFIRM\'::text])))']
     (target_user_id, request_type, `COALESCE(role_id, target_user_id)`) [name: 'ux_request_pending_user', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (target_user_id IS NOT NULL))']
+    (`(proposed_data ->> 'event_id'::text)`) [name: 'ux_request_pending_withdrawal', note: 'UNIQUE WHERE ((status = \'PENDING\'::text) AND (request_type = \'WITHDRAWAL_ENTRY\'::text))']
   }
 
   Note: '''
@@ -383,7 +401,7 @@ Table iam.approval_request {
   - ck_request_expiry: CHECK ((expires_at > requested_at))
   - ck_request_four_eyes: CHECK (((status <> ALL (ARRAY['APPROVED'::text, 'REJECTED'::text])) OR (decided_by <> requested_by)))
   - ck_request_proposed: CHECK (((jsonb_typeof(proposed_data) = 'object'::text) AND (proposed_data <> '{}'::jsonb)))
-  - ck_request_target: CHECK ( CASE request_type WHEN 'CUSTOMER_CREATE'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'CUSTOMER_UPDATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NOT NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'WHITELIST_CREATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'WHITELIST_UPDATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NOT NULL) AND (txn_id IS NULL) AND (before_data IS NOT NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'DEPOSIT_ASSIGN_CUSTOMER'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NOT NULL) AND (proposed_data ? 'customer_id'::text) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'MANUAL_CONFIRM'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NOT NULL) AND (proposed_data ? 'rooroo_deposit_id'::text) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'USER_CREATE'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (proposed_data ?& ARRAY['user_id'::text, 'username'::text])) WHEN 'USER_REACTIVATE'::text THEN ((num_nulls(customer_id, entry_id, txn_id, role_id) = 4) AND (target_user_id IS NOT NULL)) WHEN 'ROLE_GRANT'::text THEN ((num_nulls(customer_id, entry_id, txn_id) = 3) AND (target_user_id IS NOT NULL) AND (role_id IS NOT NULL)) WHEN 'CREDENTIAL_RESET'::text THEN ((num_nulls(customer_id, entry_id, txn_id, role_id) = 4) AND (target_user_id IS NOT NULL)) WHEN 'MANUAL_ENTRY'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (before_data IS NULL) AND (proposed_data ?& ARRAY['kind'::text, 'event_id'::text, 'payload'::text])) ELSE false END)
+  - ck_request_target: CHECK ( CASE request_type WHEN 'CUSTOMER_CREATE'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'CUSTOMER_UPDATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NOT NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'WHITELIST_CREATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NULL) AND (txn_id IS NULL) AND (before_data IS NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'WHITELIST_UPDATE'::text THEN ((customer_id IS NOT NULL) AND (entry_id IS NOT NULL) AND (txn_id IS NULL) AND (before_data IS NOT NULL) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'DEPOSIT_ASSIGN_CUSTOMER'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NOT NULL) AND (proposed_data ? 'customer_id'::text) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'MANUAL_CONFIRM'::text THEN ((customer_id IS NULL) AND (entry_id IS NULL) AND (txn_id IS NOT NULL) AND (proposed_data ? 'rooroo_deposit_id'::text) AND (target_user_id IS NULL) AND (role_id IS NULL)) WHEN 'USER_CREATE'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (proposed_data ?& ARRAY['user_id'::text, 'username'::text])) WHEN 'USER_REACTIVATE'::text THEN ((num_nulls(customer_id, entry_id, txn_id, role_id) = 4) AND (target_user_id IS NOT NULL)) WHEN 'ROLE_GRANT'::text THEN ((num_nulls(customer_id, entry_id, txn_id) = 3) AND (target_user_id IS NOT NULL) AND (role_id IS NOT NULL)) WHEN 'CREDENTIAL_RESET'::text THEN ((num_nulls(customer_id, entry_id, txn_id, role_id) = 4) AND (target_user_id IS NOT NULL)) WHEN 'MANUAL_ENTRY'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (before_data IS NULL) AND (proposed_data ?& ARRAY['kind'::text, 'event_id'::text, 'payload'::text])) WHEN 'WITHDRAWAL_ENTRY'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (before_data IS NULL) AND (proposed_data ?& ARRAY['event_id'::text, 'payload'::text])) WHEN 'RISK_OVERRIDE'::text THEN ((num_nulls(customer_id, entry_id, txn_id, target_user_id, role_id) = 5) AND (before_data IS NULL) AND (proposed_data ?& ARRAY['review_id'::text, 'payload_hash'::text, 'subject'::text])) ELSE false END)
   - ck_request_txid: CHECK (((status = 'APPROVED'::text) = (decided_txid IS NOT NULL)))
   '''
 }
@@ -421,12 +439,14 @@ Table iam.dict_permission_group {
   sort_order smallint [not null]
 
   Note: '''
-  字典值（共 5 项，格式：代码 | 名称 | 说明 | 其他列）：
+  字典值（共 7 项，格式：代码 | 名称 | 说明 | 其他列）：
   - DEPOSIT | Deposits | Deposit list, Waiting Confirm handling, manual confirm
   - CUSTOMER | Customers | Customers and whitelist entries
   - INBOUND | Inbound data | Raw messages, adaptor errors, channels
   - ADMIN | Administration | Users, roles, security policy
   - AUDIT | Audit | Audit log
+  - WITHDRAWAL | Withdrawals | Enter withdrawals by hand, approve them, resolve unconfirmed ones
+  - RISK | Risk review | See risk reviews, re-review, and release a timed-out review with a second person
   '''
 }
 
@@ -461,7 +481,7 @@ Table iam.dict_request_type {
   }
 
   Note: '''
-  字典值（共 11 项，格式：代码 | 名称 | 说明 | 其他列）：
+  字典值（共 13 项，格式：代码 | 名称 | 说明 | 其他列）：
   - CUSTOMER_CREATE | New customer | Create a customer (sets the RooRoo user ID credits go to) | maker_permission="CUSTOMER_EDIT" | approve_permission="CUSTOMER_APPROVE"
   - CUSTOMER_UPDATE | Change customer | Change customer name or RooRoo user ID, or re-enable | maker_permission="CUSTOMER_EDIT" | approve_permission="CUSTOMER_APPROVE"
   - WHITELIST_CREATE | New whitelist entry | Add a bank account or wallet address to a customer | maker_permission="CUSTOMER_EDIT" | approve_permission="CUSTOMER_APPROVE"
@@ -472,7 +492,9 @@ Table iam.dict_request_type {
   - USER_REACTIVATE | Re-enable user | Set a disabled user back to active | maker_permission="USER_MANAGE" | approve_permission="USER_MANAGE"
   - ROLE_GRANT | Grant role | Give a role to a user | maker_permission="USER_MANAGE" | approve_permission="USER_MANAGE"
   - CREDENTIAL_RESET | Password Reset | Reset a user's password or TOTP, or link an SSO identity | maker_permission="USER_MANAGE" | approve_permission="USER_MANAGE"
-  - MANUAL_ENTRY | Manual transaction | Enter a transaction by hand (a deposit now; withdrawals when they exist) | maker_permission="DEPOSIT_MANUAL_ENTRY" | approve_permission="DEPOSIT_APPROVE"
+  - MANUAL_ENTRY | Manual transaction | Enter a deposit by hand | maker_permission="DEPOSIT_MANUAL_ENTRY" | approve_permission="DEPOSIT_APPROVE"
+  - WITHDRAWAL_ENTRY | Manual withdrawal | Enter a withdrawal by hand; approving it stores the order and sends the debit to RooRooEx | maker_permission="WITHDRAWAL_ENTRY" | approve_permission="WITHDRAWAL_APPROVE"
+  - RISK_OVERRIDE | Local risk release | Release a timed-out risk review locally; approving it records the release, it moves no money by itself | maker_permission="RISK_OVERRIDE_REQUEST" | approve_permission="RISK_OVERRIDE_APPROVE"
   '''
 }
 
@@ -905,6 +927,235 @@ Table raw.raw_message {
   '''
 }
 
+Table risk.completion_ack_inbox {
+  inbox_id bigint [pk, increment]
+  request_no text [not null]
+  ack text [not null]
+  reason text
+  report_hash text [not null]
+  vendor_event_id text [not null]
+  received_at timestamptz [not null, default: `now()`]
+  report_id uuid
+  processing_state text [not null, default: 'PENDING']
+  result text
+  processed_at timestamptz
+
+  indexes {
+    inbox_id [name: 'ix_ack_inbox_pending', note: 'WHERE (processing_state = \'PENDING\'::text)']
+    report_id [name: 'ix_ack_inbox_report', note: 'WHERE (report_id IS NOT NULL)']
+    (request_no, vendor_event_id) [unique, name: 'uq_ack_inbox_event']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_ack_inbox_done: CHECK (((processing_state = 'DONE'::text) = ((result IS NOT NULL) AND (processed_at IS NOT NULL))))
+  - completion_ack_inbox_ack_check: CHECK ((ack = ANY (ARRAY['CONFIRMED'::text, 'DISCREPANCY'::text])))
+  - completion_ack_inbox_processing_state_check: CHECK ((processing_state = ANY (ARRAY['PENDING'::text, 'DONE'::text])))
+  - completion_ack_inbox_report_hash_check: CHECK ((btrim(report_hash) <> ''::text))
+  - completion_ack_inbox_request_no_check: CHECK ((btrim(request_no) <> ''::text))
+  - completion_ack_inbox_vendor_event_id_check: CHECK ((btrim(vendor_event_id) <> ''::text))
+  '''
+}
+
+Table risk.completion_report {
+  report_id uuid [pk]
+  review_id uuid [not null]
+  request_no text [not null, unique]
+  deposit_txn_id uuid [unique]
+  withdrawal_id uuid [unique]
+  direction text [not null]
+  customer_id uuid [not null]
+  ledger_provider text [not null]
+  ledger_cpty_org text [not null]
+  ledger_cpty_account text [not null]
+  currency text [not null]
+  amount numeric(38,18) [not null]
+  external_transaction_id text [not null]
+  rooroo_transaction_id text
+  confirm_source text [not null]
+  completed_at timestamptz [not null]
+  report_payload jsonb [not null]
+  report_hash text [not null]
+  ack_state text [not null, default: 'PENDING']
+  acked_at timestamptz
+  ack_note text
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    created_at [name: 'ix_report_pending', note: 'WHERE (ack_state = \'PENDING\'::text)']
+    review_id [name: 'ix_report_review']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_report_ack: CHECK (((ack_state = 'PENDING'::text) = (acked_at IS NULL)))
+  - ck_report_direction: CHECK (((direction = 'CREDIT'::text) = (deposit_txn_id IS NOT NULL)))
+  - ck_report_subject: CHECK (((deposit_txn_id IS NULL) <> (withdrawal_id IS NULL)))
+  - completion_report_ack_state_check: CHECK ((ack_state = ANY (ARRAY['PENDING'::text, 'CONFIRMED'::text, 'DISCREPANCY'::text])))
+  - completion_report_amount_check: CHECK ((amount > (0)::numeric))
+  - completion_report_confirm_source_check: CHECK ((btrim(confirm_source) <> ''::text))
+  - completion_report_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
+  - completion_report_direction_check: CHECK ((direction = ANY (ARRAY['CREDIT'::text, 'DEBIT'::text])))
+  - completion_report_report_hash_check: CHECK ((report_hash ~ '^[0-9a-f]{64}$'::text))
+  - completion_report_report_payload_check: CHECK ((jsonb_typeof(report_payload) = 'object'::text))
+  '''
+}
+
+Table risk.dict_decision_source {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 2 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - VENDOR | Risk party | Decided by the risk party through the inbox
+  - LOCAL_APPROVAL | Local approval | Released by a two-person RISK_OVERRIDE approval after a timeout
+  '''
+}
+
+Table risk.dict_inbox_result {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 8 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - APPLIED | Applied | Took effect
+  - UNKNOWN_REQUEST | Unknown request | No review or report has this request_no
+  - MISMATCH | Mismatch | The echoed hash differs from ours; not applied
+  - CONFLICT | Conflict | Contradicts a decision already made; not applied
+  - IGNORED_TERMINAL | Ignored (final) | The review was superseded or the item is already closed
+  - IGNORED_AFTER_LOCAL | Ignored (local) | Already released by local approval; the risk party's answer is no longer accepted
+  - CHANNEL_DISABLED | Channel disabled | risk_policy.enabled is false; not applied
+  - IGNORED_ALREADY_ACKED | Ignored (acknowledged) | The report was already acknowledged; not overwritten
+  '''
+}
+
+Table risk.dict_risk_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 5 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - SENT | Sent | Visible to the risk party; no decision yet
+  - APPROVED | Approved | Released: by the risk party or by a local two-person approval
+  - REJECTED | Rejected | The risk party refused; final
+  - TIMEOUT | Timed out | No decision before expires_at; a late decision or a local override can still follow
+  - SUPERSEDED | Superseded | Replaced by a newer review of the same item; final
+  '''
+}
+
+Table risk.review_decision_inbox {
+  inbox_id bigint [pk, increment]
+  request_no text [not null]
+  decision text [not null]
+  reason text
+  vendor_ref text
+  payload_hash text [not null]
+  vendor_event_id text [not null]
+  received_at timestamptz [not null, default: `now()`]
+  review_id uuid
+  processing_state text [not null, default: 'PENDING']
+  result text
+  processed_at timestamptz
+
+  indexes {
+    inbox_id [name: 'ix_decision_inbox_pending', note: 'WHERE (processing_state = \'PENDING\'::text)']
+    review_id [name: 'ix_decision_inbox_review', note: 'WHERE (review_id IS NOT NULL)']
+    (request_no, vendor_event_id) [unique, name: 'uq_decision_inbox_event']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_decision_inbox_done: CHECK (((processing_state = 'DONE'::text) = ((result IS NOT NULL) AND (processed_at IS NOT NULL))))
+  - review_decision_inbox_decision_check: CHECK ((decision = ANY (ARRAY['APPROVED'::text, 'REJECTED'::text])))
+  - review_decision_inbox_payload_hash_check: CHECK ((btrim(payload_hash) <> ''::text))
+  - review_decision_inbox_processing_state_check: CHECK ((processing_state = ANY (ARRAY['PENDING'::text, 'DONE'::text])))
+  - review_decision_inbox_request_no_check: CHECK ((btrim(request_no) <> ''::text))
+  - review_decision_inbox_vendor_event_id_check: CHECK ((btrim(vendor_event_id) <> ''::text))
+  '''
+}
+
+Table risk.risk_policy {
+  policy_id smallint [pk]
+  enabled boolean [not null, default: `true`]
+  timeout_minutes_deposit smallint [not null, default: `15`]
+  timeout_minutes_withdrawal smallint [not null, default: `15`]
+  re_review_enabled boolean [not null, default: `true`]
+  override_min_timeouts smallint [not null, default: `1`]
+  completion_ack_overdue_minutes integer [not null, default: `60`]
+  updated_at timestamptz [not null, default: `now()`]
+  updated_by uuid [not null]
+
+  Note: '''
+  检查约束：
+  - risk_policy_completion_ack_overdue_minutes_check: CHECK ((completion_ack_overdue_minutes > 0))
+  - risk_policy_override_min_timeouts_check: CHECK ((override_min_timeouts >= 1))
+  - risk_policy_policy_id_check: CHECK ((policy_id = 1))
+  - risk_policy_timeout_minutes_deposit_check: CHECK ((timeout_minutes_deposit > 0))
+  - risk_policy_timeout_minutes_withdrawal_check: CHECK ((timeout_minutes_withdrawal > 0))
+  '''
+}
+
+Table risk.risk_review {
+  review_id uuid [pk]
+  request_no text [not null, unique]
+  deposit_txn_id uuid
+  withdrawal_id uuid
+  direction text [not null]
+  customer_id uuid [not null]
+  ledger_provider text [not null]
+  ledger_cpty_org text [not null]
+  ledger_cpty_account text [not null]
+  currency text [not null]
+  amount numeric(38,18) [not null]
+  external_transaction_id text [not null]
+  payload jsonb [not null]
+  payload_hash text [not null]
+  status text [not null]
+  previous_review_id uuid
+  decided_at timestamptz
+  expires_at timestamptz [not null]
+  decision_source text
+  vendor_ref text
+  decision_reason text
+  approval_request_id uuid
+  created_at timestamptz [not null, default: `now()`]
+  created_by uuid [not null]
+
+  indexes {
+    (deposit_txn_id, created_at) [name: 'ix_review_deposit', note: 'WHERE (deposit_txn_id IS NOT NULL)']
+    expires_at [name: 'ix_review_expiry', note: 'WHERE (status = \'SENT\'::text)']
+    previous_review_id [name: 'ix_review_previous', note: 'WHERE (previous_review_id IS NOT NULL)']
+    (withdrawal_id, created_at) [name: 'ix_review_withdrawal', note: 'WHERE (withdrawal_id IS NOT NULL)']
+    deposit_txn_id [name: 'ux_review_active_deposit', note: 'UNIQUE WHERE ((status = ANY (ARRAY[\'SENT\'::text, \'APPROVED\'::text])) AND (deposit_txn_id IS NOT NULL))']
+    withdrawal_id [name: 'ux_review_active_withdrawal', note: 'UNIQUE WHERE ((status = ANY (ARRAY[\'SENT\'::text, \'APPROVED\'::text])) AND (withdrawal_id IS NOT NULL))']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_review_approved: CHECK (((status <> 'APPROVED'::text) OR ((decision_source = 'VENDOR'::text) AND (vendor_ref IS NOT NULL) AND (btrim(vendor_ref) <> ''::text)) OR ((decision_source = 'LOCAL_APPROVAL'::text) AND (approval_request_id IS NOT NULL) AND (decision_reason IS NOT NULL) AND (btrim(decision_reason) <> ''::text))))
+  - ck_review_decided: CHECK ((((status <> ALL (ARRAY['APPROVED'::text, 'REJECTED'::text])) OR ((decided_at IS NOT NULL) AND (decision_source IS NOT NULL))) AND ((status <> ALL (ARRAY['SENT'::text, 'TIMEOUT'::text])) OR (decided_at IS NULL))))
+  - ck_review_direction: CHECK (((direction = 'CREDIT'::text) = (deposit_txn_id IS NOT NULL)))
+  - ck_review_rejected: CHECK (((status <> 'REJECTED'::text) OR (decision_source = 'VENDOR'::text)))
+  - ck_review_subject: CHECK (((deposit_txn_id IS NULL) <> (withdrawal_id IS NULL)))
+  - risk_review_amount_check: CHECK ((amount > (0)::numeric))
+  - risk_review_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
+  - risk_review_direction_check: CHECK ((direction = ANY (ARRAY['CREDIT'::text, 'DEBIT'::text])))
+  - risk_review_external_transaction_id_check: CHECK ((btrim(external_transaction_id) <> ''::text))
+  - risk_review_ledger_cpty_account_check: CHECK ((btrim(ledger_cpty_account) <> ''::text))
+  - risk_review_ledger_cpty_org_check: CHECK ((btrim(ledger_cpty_org) <> ''::text))
+  - risk_review_ledger_provider_check: CHECK ((btrim(ledger_provider) <> ''::text))
+  - risk_review_payload_check: CHECK ((jsonb_typeof(payload) = 'object'::text))
+  - risk_review_payload_hash_check: CHECK ((payload_hash ~ '^[0-9a-f]{64}$'::text))
+  - risk_review_request_no_check: CHECK ((request_no ~ '^\S+$'::text))
+  '''
+}
+
 Table stp.channel {
   channel_code text [pk]
   channel_name text [not null]
@@ -1057,6 +1308,7 @@ Table stp.deposit_transaction {
     (channel_code, rail) [name: 'ix_txn_channel_rail']
     (network, `lower(tx_hash)`) [name: 'ix_txn_crypto_hash_ci', note: 'WHERE (rail = \'CRYPTO\'::text)']
     (customer_id, created_at) [name: 'ix_txn_customer']
+    provider_txn_id [name: 'ix_txn_provider_txn_id']
     next_retry_at [name: 'ix_txn_retry_due', note: 'WHERE ((status = \'PROCESSING\'::text) AND (next_retry_at IS NOT NULL))']
     (sender_institution_code, sender_account_number) [name: 'ix_txn_sender_account', note: 'WHERE (sender_institution_code IS NOT NULL)']
     claimed_at [name: 'ix_txn_stale_claim', note: 'WHERE (status = \'PROCESSING\'::text)']
@@ -1208,10 +1460,11 @@ Table stp.dict_rooroo_source {
   sort_order smallint [not null]
 
   Note: '''
-  字典值（共 3 项，格式：代码 | 名称 | 说明 | 其他列）：
+  字典值（共 4 项，格式：代码 | 名称 | 说明 | 其他列）：
   - CONFIRM_RESPONSE | Confirm response | Roo Confirm returned by the confirm API (step 8)
   - MANUAL_QUERY | Manual query | Returned by the query API for an ID an operator entered
   - TRANSFER_RESPONSE | Transfer response | The answer to the deposit call itself: Integral confirms a credit in the same call
+  - EVENT_QUERY | Events query | Found in the events Integral reported for the deposit's external transaction id, after the answer to the credit was lost
   '''
 }
 
@@ -1239,12 +1492,106 @@ Table stp.dict_wc_reason {
   sort_order smallint [not null]
 
   Note: '''
-  字典值（共 5 项，格式：代码 | 名称 | 说明 | 其他列）：
+  字典值（共 7 项，格式：代码 | 名称 | 说明 | 其他列）：
   - NO_CUSTOMER_MATCH | Customer not matched | No active whitelist entry matches the sender details
   - ROOROO_DEPOSIT_FAILED | RooRoo deposit failed | Create-deposit call still failing after retries
   - OTHER | Other | Any other error; see status_history.note
   - MULTIPLE_CUSTOMERS | Matches more than one customer | The sender details match active whitelist entries of different customers
+  - RISK_REJECTED | Risk rejected | The risk party refused this deposit; re-review or mark it failed
   - CUSTOMER_SUSPENDED | Customer suspended or closed | Exactly one customer matched, but that customer is suspended or closed
+  - RISK_TIMEOUT | Risk timed out | The risk party did not answer in time; re-review, release locally, or mark it failed
+  '''
+}
+
+Table stp.dict_withdrawal_status {
+  code text [pk]
+  name text [not null]
+  description text [not null]
+  sort_order smallint [not null]
+
+  Note: '''
+  字典值（共 5 项，格式：代码 | 名称 | 说明 | 其他列）：
+  - PENDING | Pending | Entered (and approved, if that is required); not yet sent to RooRooEx
+  - PROCESSING | Processing | Being sent to RooRooEx; the attempt has been claimed
+  - DONE | Done | RooRooEx confirmed the debit
+  - FAILED | Failed | Refused by RooRooEx, or never sent; nothing was debited
+  - NEEDS_REVIEW | Needs review | Outcome unknown or unconfirmed; never resent; funds stay reserved until an operator resolves it
+  '''
+}
+
+Table stp.history_event {
+  transaction_id text [pk]
+  event_type text [not null]
+  external_transaction_id text
+  ticket text
+  notes text
+  integral_user text
+  created_date timestamptz [not null]
+  amount numeric(38,18) [not null]
+  balance numeric(38,18) [not null]
+  currency text [not null]
+  ledger_provider text [not null]
+  ledger_cpty_org text [not null]
+  ledger_cpty_account text [not null]
+  source_stp boolean [not null]
+  refreshed_at timestamptz [not null]
+
+  indexes {
+    created_date [name: 'ix_history_event_created']
+    currency [name: 'ix_history_event_currency']
+    external_transaction_id [name: 'ix_history_event_external']
+    (ledger_cpty_org, ledger_cpty_account) [name: 'ix_history_event_ledger']
+  }
+
+  Note: '''
+  检查约束：
+  - history_event_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
+  - history_event_event_type_check: CHECK ((event_type = ANY (ARRAY['Deposit'::text, 'Withdraw'::text])))
+  - history_event_transaction_id_check: CHECK ((btrim(transaction_id) <> ''::text))
+  '''
+}
+
+Table stp.history_event_backfill {
+  ledger_provider text
+  ledger_cpty_org text
+  ledger_cpty_account text
+  attempted_at timestamptz [not null]
+  backfilled_at timestamptz
+  events integer [not null, default: `0`]
+  error text
+
+  indexes {
+    (ledger_provider, ledger_cpty_org, ledger_cpty_account) [pk]
+  }
+
+  Note: '''
+  检查约束：
+  - ck_backfill_outcome: CHECK (((backfilled_at IS NULL) = (error IS NOT NULL)))
+  - history_event_backfill_events_check: CHECK ((events >= 0))
+  '''
+}
+
+Table stp.history_event_sync_state {
+  id smallint [pk, default: `1`]
+  last_attempt_at timestamptz [not null]
+  last_success_at timestamptz
+  last_trigger text [not null]
+  last_from_date date [not null]
+  last_ledgers integer [not null]
+  last_events integer [not null]
+  last_inserted integer [not null]
+  last_failures integer [not null]
+  last_error text
+  updated_at timestamptz [not null, default: `now()`]
+
+  Note: '''
+  检查约束：
+  - history_event_sync_state_id_check: CHECK ((id = 1))
+  - history_event_sync_state_last_events_check: CHECK ((last_events >= 0))
+  - history_event_sync_state_last_failures_check: CHECK ((last_failures >= 0))
+  - history_event_sync_state_last_inserted_check: CHECK ((last_inserted >= 0))
+  - history_event_sync_state_last_ledgers_check: CHECK ((last_ledgers >= 0))
+  - history_event_sync_state_last_trigger_check: CHECK ((last_trigger = ANY (ARRAY['PAGE_OPEN'::text, 'UPDATE_BUTTON'::text, 'NIGHTLY'::text])))
   '''
 }
 
@@ -1267,7 +1614,7 @@ Table stp.ledger_balance {
 
   Note: '''
   检查约束：
-  - ck_ledger_balance_record: CHECK (((source = 'REFRESH'::text) = (source_record_id IS NULL)))
+  - ck_ledger_balance_record: CHECK (((source = 'DEPOSIT'::text) = (source_record_id IS NOT NULL)))
   - ck_ledger_balance_source: CHECK ((source = ANY (ARRAY['DEPOSIT'::text, 'WITHDRAWAL'::text, 'REFRESH'::text])))
   - ledger_balance_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
   '''
@@ -1394,6 +1741,205 @@ Table stp.status_history {
   '''
 }
 
+Table stp.withdrawal_entry_lock {
+  customer_id uuid [pk]
+  session_token uuid [not null]
+  held_by uuid [not null]
+  acquired_at timestamptz [not null]
+  renewed_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  hard_expires_at timestamptz [not null]
+
+  indexes {
+    held_by [name: 'ix_entry_lock_held_by']
+    session_token [unique, name: 'ux_entry_lock_token']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_entry_lock_times: CHECK (((hard_expires_at > acquired_at) AND (expires_at <= hard_expires_at)))
+  '''
+}
+
+Table stp.withdrawal_rooroo_call {
+  call_id bigint [pk, increment]
+  withdrawal_id uuid [not null]
+  attempt_no smallint [not null]
+  endpoint text [not null]
+  request_body jsonb [not null]
+  response_body jsonb
+  http_status smallint
+  result text [not null]
+  error_message text
+  called_at timestamptz [not null, default: `now()`]
+  duration_ms integer [not null]
+
+  indexes {
+    (withdrawal_id, call_id) [name: 'ix_withdrawal_call_order']
+    (result, called_at) [name: 'ix_withdrawal_call_result']
+    (withdrawal_id, attempt_no, endpoint) [unique, name: 'uq_withdrawal_call']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_withdrawal_call_error: CHECK (((result = 'SUCCESS'::text) = (error_message IS NULL)))
+  - withdrawal_rooroo_call_attempt_no_check: CHECK ((attempt_no >= 1))
+  - withdrawal_rooroo_call_duration_ms_check: CHECK ((duration_ms >= 0))
+  - withdrawal_rooroo_call_http_status_check: CHECK (((http_status >= 100) AND (http_status <= 599)))
+  '''
+}
+
+Table stp.withdrawal_status_history {
+  history_id bigint [pk, increment]
+  withdrawal_id uuid [not null]
+  from_status text
+  to_status text [not null]
+  changed_by uuid [not null]
+  reason text
+  changed_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (withdrawal_id, changed_at) [name: 'ix_withdrawal_history']
+    changed_by [name: 'ix_withdrawal_history_by']
+  }
+}
+
+Table stp.withdrawal_transaction {
+  withdrawal_id uuid [pk]
+  external_transaction_id text [not null]
+  idempotency_key text [not null]
+  customer_id uuid [not null]
+  ledger_provider text [not null]
+  ledger_cpty_org text [not null]
+  ledger_cpty_account text [not null]
+  currency text [not null]
+  amount numeric(38,18) [not null]
+  note text
+  status text [not null]
+  failure_reason text
+  attempt_count smallint [not null, default: `0`]
+  rooroo_available numeric(38,18) [not null]
+  reserved_amount numeric(38,18) [not null]
+  checked_at timestamptz [not null]
+  rooroo_transaction_id text
+  balance_after numeric(38,18)
+  available_after numeric(38,18)
+  request_body jsonb [not null]
+  entered_by uuid [not null]
+  approval_request_id uuid
+  approved_by uuid
+  resolved_by uuid
+  resolved_at timestamptz
+  resolution_note text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    approval_request_id [name: 'ix_withdrawal_approval', note: 'WHERE (approval_request_id IS NOT NULL)']
+    approved_by [name: 'ix_withdrawal_approved_by', note: 'WHERE (approved_by IS NOT NULL)']
+    (customer_id, created_at) [name: 'ix_withdrawal_customer']
+    entered_by [name: 'ix_withdrawal_entered_by']
+    (customer_id, currency) [name: 'ix_withdrawal_reserving', note: 'WHERE (status = ANY (ARRAY[\'PENDING\'::text, \'PROCESSING\'::text, \'NEEDS_REVIEW\'::text]))']
+    resolved_by [name: 'ix_withdrawal_resolved_by', note: 'WHERE (resolved_by IS NOT NULL)']
+    (status, created_at) [name: 'ix_withdrawal_status']
+    (`lower(external_transaction_id)`) [unique, name: 'ux_withdrawal_external_id']
+    idempotency_key [unique, name: 'ux_withdrawal_idempotency']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_done_has_id: CHECK (((status <> 'DONE'::text) OR (rooroo_transaction_id IS NOT NULL) OR (resolved_by IS NOT NULL)))
+  - ck_failure_reason: CHECK ((((status = ANY (ARRAY['FAILED'::text, 'NEEDS_REVIEW'::text])) = (failure_reason IS NOT NULL)) AND ((failure_reason IS NULL) OR (btrim(failure_reason) <> ''::text))))
+  - ck_resolution: CHECK ((((resolved_by IS NULL) = (resolved_at IS NULL)) AND ((resolved_by IS NULL) = (resolution_note IS NULL)) AND ((resolved_by IS NULL) OR ((status = ANY (ARRAY['DONE'::text, 'FAILED'::text])) AND (char_length(btrim(resolution_note)) >= 5)))))
+  - ck_withdrawal_approval: CHECK ((((approval_request_id IS NULL) = (approved_by IS NULL)) AND ((approved_by IS NULL) OR (approved_by <> entered_by))))
+  - withdrawal_transaction_amount_check: CHECK ((amount > (0)::numeric))
+  - withdrawal_transaction_attempt_count_check: CHECK ((attempt_count >= 0))
+  - withdrawal_transaction_currency_check: CHECK (((currency = btrim(currency)) AND (currency <> ''::text)))
+  - withdrawal_transaction_external_transaction_id_check: CHECK ((external_transaction_id ~ '^[A-Za-z0-9_.-]{1,64}$'::text))
+  - withdrawal_transaction_idempotency_key_check: CHECK ((btrim(idempotency_key) <> ''::text))
+  - withdrawal_transaction_reserved_amount_check: CHECK ((reserved_amount >= (0)::numeric))
+  '''
+}
+
+Table stp.zai_credential {
+  credential_id uuid [pk]
+  name text [not null]
+  environment text [not null]
+  token_url text [not null]
+  core_api_url text [not null]
+  platform_api_url text [not null]
+  client_id_enc text [not null]
+  client_secret_enc text [not null]
+  scope_enc text [not null]
+  enabled boolean [not null, default: `false`]
+  enabled_at timestamptz
+  enabled_by uuid
+  created_at timestamptz [not null, default: `now()`]
+  created_by uuid [not null]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    created_by [name: 'ix_zai_credential_created_by']
+    enabled_by [name: 'ix_zai_credential_enabled_by', note: 'WHERE (enabled_by IS NOT NULL)']
+    (`lower(name)`) [unique, name: 'ux_zai_credential_name']
+    (`(true)`) [name: 'ux_zai_credential_one_enabled', note: 'UNIQUE WHERE enabled']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_zai_credential_enabled: CHECK ((((enabled_at IS NULL) = (enabled_by IS NULL)) AND ((NOT enabled) OR (enabled_at IS NOT NULL))))
+  - zai_credential_client_id_enc_check: CHECK ((client_id_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text))
+  - zai_credential_client_secret_enc_check: CHECK ((client_secret_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text))
+  - zai_credential_core_api_url_check: CHECK ((core_api_url ~ '^https://\S+[^/\s]$'::text))
+  - zai_credential_environment_check: CHECK ((environment = ANY (ARRAY['PRODUCTION'::text, 'PRELIVE'::text])))
+  - zai_credential_name_check: CHECK (((btrim(name) <> ''::text) AND (name = btrim(name)) AND (char_length(name) <= 100)))
+  - zai_credential_platform_api_url_check: CHECK ((platform_api_url ~ '^https://\S+[^/\s]$'::text))
+  - zai_credential_scope_enc_check: CHECK ((scope_enc ~ '^v1:[^:\s]+:[^:\s]+:[^:\s]+$'::text))
+  - zai_credential_token_url_check: CHECK ((token_url ~ '^https://\S+[^/\s]$'::text))
+  '''
+}
+
+Table stp.zai_customer_link {
+  link_id uuid [pk]
+  customer_id uuid [not null]
+  environment text [not null]
+  zai_user_id text [not null]
+  origin text [not null]
+  display_name text
+  wallet_account_id text
+  virtual_account_id text
+  va_routing_number text
+  va_account_number text
+  va_status text
+  verification_state text
+  held_state boolean
+  state_refreshed_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  created_by uuid [not null]
+  updated_at timestamptz [not null, default: `now()`]
+  bpay_biller_code text
+  bpay_crn text
+
+  indexes {
+    created_by [name: 'ix_zai_link_created_by']
+    (customer_id, environment) [unique, name: 'ux_zai_link_customer']
+    (environment, zai_user_id) [unique, name: 'ux_zai_link_user']
+    (environment, wallet_account_id) [name: 'ux_zai_link_wallet', note: 'UNIQUE WHERE (wallet_account_id IS NOT NULL)']
+  }
+
+  Note: '''
+  检查约束：
+  - ck_zai_link_bpay_together: CHECK (((bpay_biller_code IS NULL) = (bpay_crn IS NULL)))
+  - ck_zai_link_va_needs_wallet: CHECK (((virtual_account_id IS NULL) OR (wallet_account_id IS NOT NULL)))
+  - ck_zai_link_va_together: CHECK ((((virtual_account_id IS NULL) = (va_routing_number IS NULL)) AND ((virtual_account_id IS NULL) = (va_account_number IS NULL)) AND ((virtual_account_id IS NULL) = (va_status IS NULL))))
+  - zai_customer_link_environment_check: CHECK ((environment = ANY (ARRAY['PRODUCTION'::text, 'PRELIVE'::text])))
+  - zai_customer_link_origin_check: CHECK ((origin = ANY (ARRAY['CREATED'::text, 'LINKED'::text])))
+  - zai_customer_link_va_status_check: CHECK (((va_status IS NULL) OR (va_status = ANY (ARRAY['pending_activation'::text, 'active'::text, 'activation_failed'::text, 'disabled'::text, 'closed'::text]))))
+  - zai_customer_link_wallet_account_id_check: CHECK (((wallet_account_id IS NULL) OR ((wallet_account_id = btrim(wallet_account_id)) AND (wallet_account_id <> ''::text))))
+  - zai_customer_link_zai_user_id_check: CHECK (((zai_user_id = btrim(zai_user_id)) AND (zai_user_id <> ''::text)))
+  '''
+}
+
 // ---------------------------------------------------------------- 关系
 Ref fk_anchor_event: audit.chain_anchor.(last_event_id, last_row_hash) > audit.event_log.(event_id, row_hash) [delete: restrict]
 Ref dict_event_type_category_fkey: audit.dict_event_type.category > audit.dict_event_category.code [delete: restrict]
@@ -1468,6 +2014,14 @@ Ref fk_raw_entered_by: raw.raw_message.entered_by >? iam.user_account.user_id [d
 Ref fk_raw_message_source: raw.raw_message.(channel_code, source_address) > stp.channel_source.(channel_code, source_address) [delete: restrict]
 Ref raw_message_adaptor_result_fkey: raw.raw_message.adaptor_result > raw.dict_adaptor_result.code [delete: restrict]
 Ref raw_message_channel_code_fkey: raw.raw_message.channel_code > stp.channel.channel_code [delete: restrict]
+Ref completion_ack_inbox_report_id_fkey: risk.completion_ack_inbox.report_id >? risk.completion_report.report_id [delete: restrict]
+Ref completion_ack_inbox_result_fkey: risk.completion_ack_inbox.result >? risk.dict_inbox_result.code [delete: restrict]
+Ref completion_report_review_id_fkey: risk.completion_report.review_id > risk.risk_review.review_id [delete: restrict]
+Ref review_decision_inbox_result_fkey: risk.review_decision_inbox.result >? risk.dict_inbox_result.code [delete: restrict]
+Ref review_decision_inbox_review_id_fkey: risk.review_decision_inbox.review_id >? risk.risk_review.review_id [delete: restrict]
+Ref risk_review_decision_source_fkey: risk.risk_review.decision_source >? risk.dict_decision_source.code [delete: restrict]
+Ref risk_review_previous_review_id_fkey: risk.risk_review.previous_review_id >? risk.risk_review.review_id [delete: restrict]
+Ref risk_review_status_fkey: risk.risk_review.status > risk.dict_risk_status.code [delete: restrict]
 Ref channel_status_fkey: stp.channel.status > stp.dict_channel_status.code [delete: restrict]
 Ref channel_rail_channel_code_fkey: stp.channel_rail.channel_code > stp.channel.channel_code [delete: restrict]
 Ref channel_rail_rail_fkey: stp.channel_rail.rail > stp.dict_rail.code [delete: restrict]
@@ -1511,6 +2065,24 @@ Ref status_history_from_status_fkey: stp.status_history.from_status >? stp.dict_
 Ref status_history_to_status_fkey: stp.status_history.to_status > stp.dict_txn_status.code [delete: restrict]
 Ref status_history_txn_id_fkey: stp.status_history.txn_id > stp.deposit_transaction.txn_id [delete: restrict]
 Ref status_history_wc_reason_fkey: stp.status_history.wc_reason >? stp.dict_wc_reason.code [delete: restrict]
+Ref withdrawal_entry_lock_customer_id_fkey: stp.withdrawal_entry_lock.customer_id - customer.customer.customer_id [delete: cascade]
+Ref withdrawal_entry_lock_held_by_fkey: stp.withdrawal_entry_lock.held_by > iam.user_account.user_id [delete: restrict]
+Ref withdrawal_rooroo_call_result_fkey: stp.withdrawal_rooroo_call.result > stp.dict_call_result.code [delete: restrict]
+Ref withdrawal_rooroo_call_withdrawal_id_fkey: stp.withdrawal_rooroo_call.withdrawal_id > stp.withdrawal_transaction.withdrawal_id [delete: restrict]
+Ref withdrawal_status_history_changed_by_fkey: stp.withdrawal_status_history.changed_by > iam.user_account.user_id [delete: restrict]
+Ref withdrawal_status_history_from_status_fkey: stp.withdrawal_status_history.from_status >? stp.dict_withdrawal_status.code [delete: restrict]
+Ref withdrawal_status_history_to_status_fkey: stp.withdrawal_status_history.to_status > stp.dict_withdrawal_status.code [delete: restrict]
+Ref withdrawal_status_history_withdrawal_id_fkey: stp.withdrawal_status_history.withdrawal_id > stp.withdrawal_transaction.withdrawal_id [delete: restrict]
+Ref withdrawal_transaction_approval_request_id_fkey: stp.withdrawal_transaction.approval_request_id >? iam.approval_request.request_id [delete: restrict]
+Ref withdrawal_transaction_approved_by_fkey: stp.withdrawal_transaction.approved_by >? iam.user_account.user_id [delete: restrict]
+Ref withdrawal_transaction_customer_id_fkey: stp.withdrawal_transaction.customer_id > customer.customer.customer_id [delete: restrict]
+Ref withdrawal_transaction_entered_by_fkey: stp.withdrawal_transaction.entered_by > iam.user_account.user_id [delete: restrict]
+Ref withdrawal_transaction_resolved_by_fkey: stp.withdrawal_transaction.resolved_by >? iam.user_account.user_id [delete: restrict]
+Ref withdrawal_transaction_status_fkey: stp.withdrawal_transaction.status > stp.dict_withdrawal_status.code [delete: restrict]
+Ref zai_credential_created_by_fkey: stp.zai_credential.created_by > iam.user_account.user_id [delete: restrict]
+Ref zai_credential_enabled_by_fkey: stp.zai_credential.enabled_by >? iam.user_account.user_id [delete: restrict]
+Ref zai_customer_link_created_by_fkey: stp.zai_customer_link.created_by > iam.user_account.user_id [delete: restrict]
+Ref zai_customer_link_customer_id_fkey: stp.zai_customer_link.customer_id > customer.customer.customer_id [delete: restrict]
 
 // ---------------------------------------------------------------- 分组
 TableGroup audit {
@@ -1584,10 +2156,31 @@ TableGroup stp {
   stp.dict_rooroo_source
   stp.dict_txn_status
   stp.dict_wc_reason
+  stp.dict_withdrawal_status
+  stp.history_event
+  stp.history_event_backfill
+  stp.history_event_sync_state
   stp.ledger_balance
   stp.rooroo_call_log
   stp.rooroo_connection
   stp.rooroo_record
   stp.rooroo_session
   stp.status_history
+  stp.withdrawal_entry_lock
+  stp.withdrawal_rooroo_call
+  stp.withdrawal_status_history
+  stp.withdrawal_transaction
+  stp.zai_credential
+  stp.zai_customer_link
+}
+
+TableGroup risk {
+  risk.completion_ack_inbox
+  risk.completion_report
+  risk.dict_decision_source
+  risk.dict_inbox_result
+  risk.dict_risk_status
+  risk.review_decision_inbox
+  risk.risk_policy
+  risk.risk_review
 }

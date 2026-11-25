@@ -1,0 +1,77 @@
+{
+  "files": {
+    "front": "01_业务逻辑与前端页面.md",
+    "db": "02_数据库表.md",
+    "api": "03_后端API.md"
+  },
+  "headings": {
+    "front": "一、业务逻辑与前端页面",
+    "db": "二、数据库表",
+    "api": "三、后端 API（OpenAPI）"
+  },
+  "api": {
+    "tags": [
+      "Withdrawals"
+    ],
+    "extraOps": [],
+    "tagNames": {
+      "Withdrawals": "Withdrawals · 出金"
+    },
+    "general": "1.",
+    "detail": [
+      "3.",
+      "4.",
+      "5.",
+      "6."
+    ],
+    "others": "7.",
+    "background": "8.",
+    "errors": "9."
+  },
+  "notes": {
+    "startWithdrawalEntrySession": [
+      "申请客户的录入锁并读 RooRooEx 实时余额；读不到则释放锁。",
+      "手工录入页选定客户"
+    ],
+    "renewWithdrawalEntrySession": [
+      "续约录入锁（2 分钟，不超过硬上限），不调用 RooRooEx。",
+      "手工录入页每 30 秒"
+    ],
+    "refreshWithdrawalEntrySession": [
+      "续约并重读余额；读不到时保留锁。",
+      "手工录入页“刷新余额”"
+    ],
+    "endWithdrawalEntrySession": [
+      "释放录入锁，重复调用安全。",
+      "切换客户、离开页面、保存成功"
+    ],
+    "unlockWithdrawalCustomer": [
+      "清除某客户的录入锁（不论谁持有），写审计；不影响占用金额。",
+      ""
+    ],
+    "listWithdrawalEntryLocks": [
+      "哪些客户有人正在录入出金，含持有人姓名。",
+      "客户选择器灰显（每 10 秒刷新）"
+    ],
+    "enterWithdrawalManually": [
+      "手工录入出金：服务端按自己读到的余额检查，保存出金单（PENDING）并释放锁；发送在保存之后。审批模式只提交申请，返回 202。",
+      "手工录入页“保存 / 提交审批”"
+    ],
+    "listWithdrawals": [
+      "出金列表，按创建时间倒序，可按状态、客户、风控状态、关键字筛选。",
+      "出金交易页列表"
+    ],
+    "getWithdrawal": [
+      "一笔出金：出金单、状态历史、RooRooEx 调用摘要（不含请求与响应内容）。",
+      "出金详情抽屉"
+    ],
+    "resolveWithdrawal": [
+      "对结果未知（NEEDS_REVIEW）的出金人工结案：确认已扣款 → DONE，确认未扣款 → FAILED。不调用 RooRooEx。",
+      "详情抽屉“结案”表单"
+    ],
+    "cancelWithdrawal": [
+      "取消被风控审核拒绝或超时的 PENDING 出金单，转 FAILED 并释放占用。",
+      "详情抽屉风控面板“取消”"
+    ]
+  }
+}
