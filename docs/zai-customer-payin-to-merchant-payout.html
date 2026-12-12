@@ -1,0 +1,1757 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zai 全流程：客户账户、收款方式、转给商户与商户提现</title>
+<style>
+  :root {
+    --ink: #1d2430;
+    --muted: #5b6577;
+    --line: #d5dae3;
+    --bg: #ffffff;
+    --panel: #f5f7fa;
+    --accent: #0f5fa8;
+    --accent-soft: #e6f0fa;
+    --ok: #1d7a46;
+    --ok-soft: #e5f4ea;
+    --warn: #9a5b00;
+    --warn-soft: #fdf1dc;
+    --code-bg: #121821;
+    --code-ink: #dfe6ef;
+  }
+  * { box-sizing: border-box; border-radius: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body {
+    margin: 0; color: var(--ink); background: var(--bg);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  code, pre, .mono { font-family: "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+  /* ---------- layout ---------- */
+  .layout { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 100vh; }
+  nav.side {
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+    background: var(--panel); border-right: 1px solid var(--line); padding: 20px 0 40px;
+  }
+  nav.side .brand { padding: 0 20px 14px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  nav.side .brand b { display: block; font-size: 15px; }
+  nav.side .brand span { font-size: 12px; color: var(--muted); }
+  nav.side ol { list-style: none; margin: 0; padding: 0; }
+  nav.side a {
+    display: block; padding: 5px 20px; color: var(--ink); text-decoration: none; font-size: 13.5px;
+    border-left: 3px solid transparent;
+  }
+  nav.side a:hover { background: #e9edf3; }
+  nav.side a.active { border-left-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  nav.side ol ol a { padding-left: 38px; font-size: 12.5px; color: var(--muted); }
+  nav.side ol ol a.active { color: var(--accent); }
+  main { padding: 36px 56px 120px; max-width: 1180px; }
+  /* ---------- type ---------- */
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 22px; margin: 56px 0 12px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+  h3 { font-size: 17px; margin: 32px 0 10px; }
+  h4 { font-size: 15px; margin: 22px 0 8px; color: var(--muted); }
+  p { margin: 8px 0; }
+  .lede { color: var(--muted); margin-bottom: 18px; }
+  a { color: var(--accent); }
+  code { background: #eef1f5; padding: 1px 5px; font-size: 0.88em; }
+  pre {
+    background: var(--code-bg); color: var(--code-ink); padding: 14px 16px; overflow-x: auto;
+    font-size: 12.5px; line-height: 1.55; margin: 10px 0 16px;
+  }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  .codecap { font-size: 12px; color: var(--muted); margin: 14px 0 -6px; }
+  /* ---------- tables ---------- */
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 18px; font-size: 13.5px; }
+  th, td { border: 1px solid var(--line); padding: 6px 9px; text-align: left; vertical-align: top; }
+  th { background: var(--panel); font-weight: 600; white-space: nowrap; }
+  td code { white-space: nowrap; }
+  td.wrap code { white-space: normal; overflow-wrap: anywhere; }
+  /* ---------- tags & boxes ---------- */
+  .tag { display: inline-block; font-size: 11px; line-height: 1; padding: 3px 6px; margin-left: 4px; vertical-align: 2px; font-weight: 600; border: 1px solid; }
+  .t-off { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .t-test { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
+  .t-q { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+  .req { color: #b3261e; font-weight: 600; }
+  .box { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; margin: 12px 0; }
+  .box.warn { border-left-color: var(--warn); background: var(--warn-soft); }
+  .box.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+  .box p:first-child { margin-top: 0; } .box p:last-child { margin-bottom: 0; }
+  .step-head { display: flex; gap: 10px; align-items: baseline; }
+  .step-no { background: var(--ink); color: #fff; font-size: 13px; padding: 2px 8px; font-weight: 700; }
+  .api { border: 1px solid var(--line); margin: 14px 0 20px; }
+  .api-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: var(--panel); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .verb { font: 700 12px/1 "SF Mono", Menlo, monospace; padding: 4px 7px; color: #fff; }
+  .v-get { background: #2f6f3e; } .v-post { background: #0f5fa8; } .v-patch { background: #8a5a00; } .v-del { background: #a3262a; }
+  .api-path { font: 600 13.5px "SF Mono", Menlo, monospace; }
+  .api-host { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .api-body { padding: 4px 12px 8px; }
+  .api-body table { margin: 8px 0; }
+  /* ---------- diagrams (no arcs: square rects, polygons, straight lines only) ---------- */
+  figure { margin: 18px 0 24px; border: 1px solid var(--line); padding: 12px; background: #fff; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .dg text { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 13px; fill: #1d2430; }
+  .dg text.sm { font-size: 11.5px; fill: #5b6577; }
+  .dg text.mono { font-family: Menlo, Consolas, monospace; font-size: 11.5px; }
+  .dg text.b { font-weight: 700; }
+  .dg .n { fill: #ffffff; stroke: #1d2430; stroke-width: 1.4; }
+  .dg .n-a { fill: #e6f0fa; stroke: #0f5fa8; stroke-width: 1.4; }
+  .dg .n-g { fill: #e5f4ea; stroke: #1d7a46; stroke-width: 1.4; }
+  .dg .n-w { fill: #fdf1dc; stroke: #9a5b00; stroke-width: 1.4; }
+  .dg .n-k { fill: #1d2430; stroke: #1d2430; }
+  .dg .e { stroke: #1d2430; stroke-width: 1.4; fill: none; }
+  .dg .e-d { stroke: #1d2430; stroke-width: 1.2; fill: none; stroke-dasharray: 6 4; }
+  .dg .life { stroke: #8a94a6; stroke-width: 1; stroke-dasharray: 4 4; }
+  .dg .wt { fill: #ffffff; }
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.side { position: static; height: auto; }
+    main { padding: 24px 18px 80px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<nav class="side" id="toc">
+  <div class="brand"><b>Zai 全流程手册</b><span>客户收款 → 转给商户 → 商户提现</span></div>
+  <ol>
+    <li><a href="#overview">0. 总览</a>
+      <ol>
+        <li><a href="#ov-flow">资金流与步骤</a></li>
+        <li><a href="#ov-objects">Zai 对象关系</a></li>
+        <li><a href="#ov-legend">标注说明</a></li>
+      </ol>
+    </li>
+    <li><a href="#env">1. 主机与认证</a></li>
+    <li><a href="#s1">2. 步骤一：平台一次性准备</a>
+      <ol>
+        <li><a href="#s1-secret">设置签名密钥</a></li>
+        <li><a href="#s1-webhooks">按对象类型创建 webhook</a></li>
+        <li><a href="#s1-jobs">查看投递记录</a></li>
+      </ol>
+    </li>
+    <li><a href="#s2">3. 步骤二：创建客户账户</a></li>
+    <li><a href="#s3">4. 步骤三：为客户开通收款方式</a>
+      <ol>
+        <li><a href="#s3-va">虚拟账户（BSB+账号）</a></li>
+        <li><a href="#s3-payid">PayID</a></li>
+        <li><a href="#s3-bpay">BPAY</a></li>
+        <li><a href="#s3-npp">钱包自带的 NPP 信息</a></li>
+        <li><a href="#s3-compare">几种方式对比</a></li>
+      </ol>
+    </li>
+    <li><a href="#s4">5. 步骤四：客户打款与入账</a>
+      <ol>
+        <li><a href="#s4-seq">时序图</a></li>
+        <li><a href="#s4-sim">pre-live 模拟入金</a></li>
+      </ol>
+    </li>
+    <li><a href="#wh">6. 入金 webhook 解读</a>
+      <ol>
+        <li><a href="#wh-rules">通用规则</a></li>
+        <li><a href="#wh-verify">签名校验</a></li>
+        <li><a href="#wh-route">分流方法</a></li>
+        <li><a href="#wh-npp-va">样例：NPP 经虚拟账户</a></li>
+        <li><a href="#wh-npp-payid">样例：NPP 经钱包 PayID+CRN</a></li>
+        <li><a href="#wh-de">样例：DE 经虚拟账户</a></li>
+        <li><a href="#wh-bpay">样例：BPAY</a></li>
+        <li><a href="#wh-fields">字段逐项解读</a></li>
+        <li><a href="#wh-payer">付款人信息从哪里取</a></li>
+        <li><a href="#wh-status">VA / PayID 状态 webhook</a></li>
+      </ol>
+    </li>
+    <li><a href="#s5">7. 步骤五：创建商户账户</a>
+      <ol>
+        <li><a href="#s5-user">商户用户与企业</a></li>
+        <li><a href="#s5-bank">商户银行账户</a></li>
+        <li><a href="#s5-disb">设置出金账户</a></li>
+        <li><a href="#s5-kyc">商户 KYC 状态</a></li>
+      </ol>
+    </li>
+    <li><a href="#s6">8. 步骤六：转给商户（Item）</a>
+      <ol>
+        <li><a href="#s6-seq">时序图</a></li>
+        <li><a href="#s6-fee">（可选）创建费用</a></li>
+        <li><a href="#s6-item">创建 Item</a></li>
+        <li><a href="#s6-pay">付款 make_payment</a></li>
+        <li><a href="#s6-wh">相关 webhook</a></li>
+      </ol>
+    </li>
+    <li><a href="#s7">9. 步骤七：商户提现</a>
+      <ol>
+        <li><a href="#s7-api">提现接口</a></li>
+        <li><a href="#s7-wh">出金 webhook</a></li>
+        <li><a href="#s7-fail">失败处理</a></li>
+      </ol>
+    </li>
+    <li><a href="#other">10. 其他收款方式简述</a></li>
+    <li><a href="#status">11. 状态码速查</a></li>
+    <li><a href="#open">12. 待与 Zai 确认 / 文档矛盾</a></li>
+    <li><a href="#refs">13. 官方参考链接</a></li>
+  </ol>
+</nav>
+
+<main>
+<h1>Zai 全流程：客户账户、收款方式、转给商户与商户提现</h1>
+<p class="lede">只讲 Zai 自身的业务逻辑（澳洲，AUD），不涉及任何接入方的系统设计。依据 developer.hellozai.com 官方文档（2026-12 读取）和 Zai pre-live 的实测记录。金额全部以<b>分</b>为单位。</p>
+
+<!-- ===================================================== 0 -->
+<h2 id="overview">0. 总览</h2>
+
+<h3 id="ov-flow">资金流与步骤</h3>
+<p>在 Zai 里，钱只能通过 <b>Item</b>（一笔交易）从一个用户转给另一个用户。Zai 没有"用户钱包直接转用户钱包"的接口：子钱包转账接口明确拒绝跨用户。所以完整链路是：</p>
+
+<figure>
+<svg class="dg" viewBox="0 0 1080 330" role="img" aria-label="资金流总览">
+  <defs>
+    <marker id="m1" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><polygon points="0,0 10,5 0,10" fill="#1d2430"/></marker>
+  </defs>
+  <!-- row 1: money path -->
+  <rect class="n" x="20" y="40" width="140" height="64"/>
+  <text x="90" y="66" text-anchor="middle" class="b">客户的银行账户</text>
+  <text x="90" y="86" text-anchor="middle" class="sm">（外部银行）</text>
+
+  <rect class="n-a" x="200" y="40" width="140" height="64"/>
+  <text x="270" y="62" text-anchor="middle" class="b">收款入口</text>
+  <text x="270" y="80" text-anchor="middle" class="sm">虚拟账户 / PayID</text>
+  <text x="270" y="96" text-anchor="middle" class="sm">BPAY Biller+CRN</text>
+
+  <rect class="n-a" x="380" y="40" width="140" height="64"/>
+  <text x="450" y="66" text-anchor="middle" class="b">客户钱包</text>
+  <text x="450" y="86" text-anchor="middle" class="mono">wallet_account</text>
+
+  <rect class="n-w" x="560" y="40" width="140" height="64"/>
+  <text x="630" y="66" text-anchor="middle" class="b">Item</text>
+  <text x="630" y="86" text-anchor="middle" class="mono">payment_type=2</text>
+
+  <rect class="n-g" x="740" y="40" width="140" height="64"/>
+  <text x="810" y="66" text-anchor="middle" class="b">商户钱包</text>
+  <text x="810" y="86" text-anchor="middle" class="mono">wallet_account</text>
+
+  <rect class="n-g" x="920" y="40" width="140" height="64"/>
+  <text x="990" y="66" text-anchor="middle" class="b">商户银行账户</text>
+  <text x="990" y="86" text-anchor="middle" class="mono">bank_account</text>
+
+  <line class="e" x1="160" y1="72" x2="200" y2="72" marker-end="url(#m1)"/>
+  <line class="e" x1="340" y1="72" x2="380" y2="72" marker-end="url(#m1)"/>
+  <line class="e" x1="520" y1="72" x2="560" y2="72" marker-end="url(#m1)"/>
+  <line class="e" x1="700" y1="72" x2="740" y2="72" marker-end="url(#m1)"/>
+  <line class="e" x1="880" y1="72" x2="920" y2="72" marker-end="url(#m1)"/>
+  <text x="180" y="30" text-anchor="middle" class="b">①</text>
+  <text x="360" y="30" text-anchor="middle" class="b">②</text>
+  <text x="540" y="30" text-anchor="middle" class="b">③</text>
+  <text x="720" y="30" text-anchor="middle" class="b">④</text>
+  <text x="900" y="30" text-anchor="middle" class="b">⑤</text>
+
+  <!-- row 2: webhooks -->
+  <line class="e-d" x1="450" y1="104" x2="450" y2="170"/>
+  <line class="e-d" x1="630" y1="104" x2="630" y2="170"/>
+  <line class="e-d" x1="990" y1="104" x2="990" y2="170"/>
+  <rect class="n" x="360" y="170" width="180" height="58"/>
+  <text x="450" y="192" text-anchor="middle" class="sm">webhook</text>
+  <text x="450" y="212" text-anchor="middle" class="mono">transactions: deposit</text>
+  <rect class="n" x="560" y="170" width="230" height="58"/>
+  <text x="675" y="192" text-anchor="middle" class="mono">transactions: payment</text>
+  <text x="675" y="212" text-anchor="middle" class="mono">items: completed</text>
+  <rect class="n" x="880" y="170" width="190" height="58"/>
+  <text x="975" y="192" text-anchor="middle" class="mono">disbursements</text>
+  <text x="975" y="212" text-anchor="middle" class="mono">batch_transactions</text>
+
+  <!-- legend -->
+  <text x="20" y="262">① 客户从自己银行转账到 Zai 分配的收款号码（NPP / DE / BPAY）　② Zai 自动对账，入客户钱包</text>
+  <text x="20" y="284">③ 平台创建 Item，用客户钱包 make_payment　④ Item 完成，资金进商户钱包</text>
+  <text x="20" y="306">⑤ 平台调用 withdraw，商户钱包余额打到商户的银行账户（disbursement account）</text>
+</svg>
+<figcaption>图 0-1　资金流总览。虚线下方是该环节触发的 webhook。</figcaption>
+</figure>
+
+<table>
+  <tr><th>步骤</th><th>做什么</th><th>主要接口</th><th>何时做</th></tr>
+  <tr><td>一</td><td>设置 webhook 签名密钥，按对象类型注册 webhook</td><td><code>POST /webhooks/secret_key</code>、<code>POST /webhooks</code></td><td>平台上线前一次</td></tr>
+  <tr><td>二</td><td>创建客户用户，取到自动生成的钱包</td><td><code>POST /users</code>、<code>GET /users/{id}/wallet_accounts</code></td><td>每个客户一次</td></tr>
+  <tr><td>三</td><td>为客户开通收款号码：虚拟账户、PayID、BPAY</td><td><code>POST /wallet_accounts/{id}/virtual_accounts</code>、<code>POST /virtual_accounts/{id}/pay_ids</code>、<code>GET /wallet_accounts/{id}/bpay_details</code></td><td>每个客户一次</td></tr>
+  <tr><td>四</td><td>客户打款，Zai 入账并推送 webhook</td><td>（客户侧操作）；回查 <code>GET /transactions/{id}/supplementary_data</code></td><td>每笔入金</td></tr>
+  <tr><td>五</td><td>创建商户用户、银行账户，设置出金账户</td><td><code>POST /users</code>、<code>POST /companies</code>、<code>POST /bank_accounts</code>、<code>PATCH /users/{id}/disbursement_account</code></td><td>每个商户一次，须在步骤六之前</td></tr>
+  <tr><td>六</td><td>建 Item，用客户钱包付款给商户</td><td><code>POST /items</code>、<code>PATCH /items/{id}/make_payment</code></td><td>每笔转账</td></tr>
+  <tr><td>七</td><td>商户提现到银行账户</td><td><code>POST /wallet_accounts/{id}/withdraw</code></td><td>每次提现</td></tr>
+</table>
+
+<h3 id="ov-objects">Zai 对象关系</h3>
+<figure>
+<svg class="dg" viewBox="0 0 1040 470" role="img" aria-label="对象关系">
+  <rect class="n-k" x="420" y="20" width="200" height="50"/>
+  <text x="520" y="42" text-anchor="middle" fill="#fff" style="fill:#fff" class="b">平台 marketplace</text>
+  <text x="520" y="60" text-anchor="middle" style="fill:#cfd6e0" class="sm">一个平台 = 一套 API 凭据</text>
+
+  <polyline class="e" points="520,70 520,95"/>
+  <polyline class="e" points="230,95 810,95"/>
+  <polyline class="e" points="230,95 230,120"/>
+  <polyline class="e" points="810,95 810,120"/>
+
+  <!-- customer side -->
+  <rect class="n-a" x="130" y="120" width="200" height="50"/>
+  <text x="230" y="142" text-anchor="middle" class="b">客户 users</text>
+  <text x="230" y="160" text-anchor="middle" class="sm">付款方（pay-in user）</text>
+  <polyline class="e" points="230,170 230,210"/>
+  <rect class="n-a" x="130" y="210" width="200" height="50"/>
+  <text x="230" y="232" text-anchor="middle" class="b">客户钱包</text>
+  <text x="230" y="250" text-anchor="middle" class="mono">wallet_accounts（自动创建）</text>
+  <polyline class="e" points="230,260 230,285"/>
+  <polyline class="e" points="105,285 455,285"/>
+  <polyline class="e" points="105,285 105,310"/>
+  <polyline class="e" points="285,285 285,310"/>
+  <polyline class="e" points="455,285 455,310"/>
+  <rect class="n" x="20" y="310" width="170" height="50"/>
+  <text x="105" y="332" text-anchor="middle" class="b">虚拟账户</text>
+  <text x="105" y="350" text-anchor="middle" class="mono">virtual_accounts</text>
+  <rect class="n" x="210" y="310" width="150" height="50"/>
+  <text x="285" y="332" text-anchor="middle" class="b">BPAY 信息</text>
+  <text x="285" y="350" text-anchor="middle" class="mono">bpay_details</text>
+  <rect class="n" x="380" y="310" width="150" height="50"/>
+  <text x="455" y="332" text-anchor="middle" class="b">NPP 信息</text>
+  <text x="455" y="350" text-anchor="middle" class="mono">npp_details</text>
+  <polyline class="e" points="105,360 105,390"/>
+  <rect class="n" x="20" y="390" width="170" height="50"/>
+  <text x="105" y="412" text-anchor="middle" class="b">PayID（邮箱）</text>
+  <text x="105" y="430" text-anchor="middle" class="mono">pay_ids</text>
+
+  <!-- merchant side -->
+  <rect class="n-g" x="710" y="120" width="200" height="50"/>
+  <text x="810" y="142" text-anchor="middle" class="b">商户 users</text>
+  <text x="810" y="160" text-anchor="middle" class="sm">收款方（payout user）</text>
+  <polyline class="e" points="810,170 810,190"/>
+  <polyline class="e" points="645,190 960,190"/>
+  <polyline class="e" points="645,190 645,210"/>
+  <polyline class="e" points="810,190 810,210"/>
+  <polyline class="e" points="960,190 960,210"/>
+  <rect class="n-g" x="570" y="210" width="150" height="50"/>
+  <text x="645" y="232" text-anchor="middle" class="b">商户钱包</text>
+  <text x="645" y="250" text-anchor="middle" class="mono">wallet_accounts</text>
+  <rect class="n-g" x="735" y="210" width="150" height="50"/>
+  <text x="810" y="232" text-anchor="middle" class="b">银行账户</text>
+  <text x="810" y="250" text-anchor="middle" class="mono">bank_accounts</text>
+  <rect class="n" x="900" y="210" width="120" height="50"/>
+  <text x="960" y="232" text-anchor="middle" class="b">企业</text>
+  <text x="960" y="250" text-anchor="middle" class="mono">companies</text>
+  <polyline class="e-d" points="810,260 810,300"/>
+  <rect class="n-w" x="700" y="300" width="220" height="50"/>
+  <text x="810" y="322" text-anchor="middle" class="b">出金账户</text>
+  <text x="810" y="340" text-anchor="middle" class="mono">disbursement_account</text>
+
+  <!-- item linking both sides -->
+  <rect class="n-w" x="560" y="390" width="250" height="50"/>
+  <text x="685" y="412" text-anchor="middle" class="b">Item（buyer=客户, seller=商户）</text>
+  <text x="685" y="430" text-anchor="middle" class="mono">items</text>
+  <polyline class="e-d" points="330,145 540,145 540,405 560,405"/>
+  <polyline class="e-d" points="910,145 1028,145 1028,425 810,425"/>
+  <text x="548" y="138" class="sm">buyer_id</text>
+  <text x="935" y="138" class="sm">seller_id</text>
+  <text x="20" y="462" class="sm">虚线：Item 同时引用客户（buyer_id）与商户（seller_id）；银行账户通过 disbursement_account 设为商户的出金账户</text>
+</svg>
+<figcaption>图 0-2　对象关系。钱包在创建用户时自动生成；虚拟账户挂在钱包下，PayID 挂在虚拟账户下。</figcaption>
+</figure>
+
+<table>
+  <tr><th>对象</th><th>是什么</th><th>谁创建</th></tr>
+  <tr><td><code>users</code></td><td>平台上的一个人或企业的主联系人。客户与商户都是 user，角色由在 Item 中充当 buyer 还是 seller 决定</td><td>平台，<code>POST /users</code></td></tr>
+  <tr><td><code>wallet_accounts</code></td><td>Zai 为每个用户记账的钱包，余额以分计。所有入金都落在这里，付给商户的钱也都经过商户的主钱包</td><td>创建用户时自动生成</td></tr>
+  <tr><td><code>virtual_accounts</code></td><td>Zai 分配给钱包的收款银行号码（BSB 6 位 + 账号 9 位），外部可用 NPP 或 DE 转入</td><td>平台，<code>POST /wallet_accounts/{id}/virtual_accounts</code></td></tr>
+  <tr><td><code>pay_ids</code></td><td>注册在虚拟账户上的邮箱型 PayID，NPP 转账时可代替 BSB+账号</td><td>平台，<code>POST /virtual_accounts/{id}/pay_ids</code></td></tr>
+  <tr><td><code>bpay_details</code></td><td>钱包的 BPAY 收款信息（Biller Code + CRN）</td><td>自动存在，读取即可</td></tr>
+  <tr><td><code>bank_accounts</code></td><td>用户自己在外部银行的账户：可作为直接扣款来源，或作为提现目的地</td><td>平台，<code>POST /bank_accounts</code></td></tr>
+  <tr><td><code>items</code></td><td>一笔 buyer → seller 的交易，是用户之间转钱的唯一途径</td><td>平台，<code>POST /items</code></td></tr>
+  <tr><td><code>transactions</code> / <code>batch_transactions</code> / <code>disbursements</code></td><td>资金变动的记录：实时分录、批量处理的分录、出金单</td><td>Zai 生成，通过 webhook 推送</td></tr>
+</table>
+
+<h3 id="ov-legend">标注说明</h3>
+<p><span class="tag t-off">官方</span> 来自 developer.hellozai.com 的说法或原文样例。　<span class="tag t-test">实测</span> 在 Zai pre-live 环境实际调用观察到的行为。　<span class="tag t-q">待确认</span> 官方没写清或前后矛盾，需要与 Zai 确认（汇总在第 12 节）。参数列中 <span class="req">*</span> 表示必填。</p>
+
+<!-- ===================================================== 1 -->
+<h2 id="env">1. 主机与认证</h2>
+<p>Zai 的接口分在几个主机上，<b>同一个 Bearer 令牌全部通用</b>。发错主机通常返回 404。</p>
+<table>
+  <tr><th>用途</th><th>pre-live（测试）</th><th>生产</th><th>包含的接口</th></tr>
+  <tr><td>取令牌</td><td><code>https://au-0000.sandbox.auth.assemblypay.com/tokens</code></td><td><code>https://au-0000.auth.assemblypay.com/tokens</code></td><td>OAuth2 client_credentials</td></tr>
+  <tr><td>核心 API</td><td><code>https://test.api.promisepay.com</code></td><td><code>https://secure.api.promisepay.com</code></td><td class="wrap">users、companies、wallet_accounts、bpay_details、npp_details、bank_accounts、items、fees、transactions、batch_transactions、disbursements、withdraw、callbacks（旧版）</td></tr>
+  <tr><td>澳洲新 API</td><td><code>https://sandbox.au-0000.api.assemblypay.com</code></td><td><code>https://au-0000.api.assemblypay.com</code></td><td class="wrap">virtual_accounts、pay_ids、webhooks（新版）、<code>/transactions/{id}/supplementary_data</code>、PayTo</td></tr>
+  <tr><td>异步 API</td><td><code>https://test.tnq.api.assemblypay.com</code></td><td><code>https://tnq.api.assemblypay.com</code></td><td>卡支付 3DS（make_payment_async），本手册不展开</td></tr>
+</table>
+<div class="box"><p><span class="tag t-test">实测</span> <code>/webhooks…</code> 和 <code>/transactions/{id}/supplementary_data</code> 只在澳洲新 API 主机上，发到核心 API 主机返回 404。<code>/wallet_accounts/{id}</code>、<code>/transactions/{id}</code> 等在两个主机上都可用，内容相同。</p></div>
+
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/tokens</span><span class="api-host">认证主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数（JSON 体）</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>grant_type</code><span class="req">*</span></td><td>string</td><td>固定 <code>client_credentials</code></td></tr>
+      <tr><td><code>client_id</code><span class="req">*</span></td><td>string</td><td>在 Zai Dashboard 的 Platform Profile 页获取</td></tr>
+      <tr><td><code>client_secret</code><span class="req">*</span></td><td>string</td><td>同上</td></tr>
+      <tr><td><code>scope</code><span class="req">*</span></td><td>string</td><td>Zai 提供。<span class="tag t-test">实测</span> scope 对应平台，不是按接口分的权限</td></tr>
+    </table>
+<p class="codecap">响应 200 <span class="tag t-off">官方</span></p>
+<pre><code>{
+  "access_token": "eyJraWQiOi...（JWT）",
+  "expires_in": 3600,
+  "token_type": "Bearer"
+}</code></pre>
+    <p>之后所有请求带 <code>Authorization: Bearer &lt;access_token&gt;</code>。令牌有效期 1 小时，过期需重新获取。错误：400 bad request，401 invalid credentials，422 invalid client details。</p>
+  </div>
+</div>
+
+<!-- ===================================================== 2 -->
+<h2 id="s1"><span class="step-head"><span class="step-no">步骤一</span>平台一次性准备：签名密钥与 webhook</span></h2>
+<p>webhook 是 Zai 主动通知平台"钱到了 / 状态变了"的唯一途径，所以要在收款之前配置好。新版 Webhooks API 取代旧版 callbacks，增加了自动重试（最长 24 小时，指数退避）和投递记录查询。</p>
+
+<h3 id="s1-secret">1.1 设置签名密钥</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/webhooks/secret_key</span><span class="api-host">澳洲新 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>secret_key</code><span class="req">*</span></td><td>string</td><td>平台自己生成的密钥，<b>ASCII 且至少 32 字节</b>，否则返回 422 <code>SecretKey must be at least 32 bytes</code>。平台级，设一次即可；之后 Zai 用它给每次推送签名</td></tr>
+    </table>
+<pre><code>// 请求
+{ "secret_key": "sk_live_8f3c1d0e9a7b4c2f8e6d5a4b3c2d1e0f9a8b" }
+
+// 响应 201
+{ "status": "Created", "message": "secret key created successfully." }</code></pre>
+  </div>
+</div>
+
+<h3 id="s1-webhooks">1.2 按对象类型创建 webhook</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/webhooks</span><span class="api-host">澳洲新 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>url</code><span class="req">*</span></td><td>string</td><td>必须是 HTTPS、接受 POST 的地址，否则 422 <code>URL is not HTTPS</code></td></tr>
+      <tr><td><code>object_type</code><span class="req">*</span></td><td>string</td><td>见下表。<b>每种 object_type 只能启用一个 webhook</b>，重复创建返回 409</td></tr>
+      <tr><td><code>enabled</code><span class="req">*</span></td><td>boolean</td><td><code>true</code></td></tr>
+      <tr><td><code>description</code></td><td>string</td><td>名称，便于区分</td></tr>
+    </table>
+<pre><code>// 请求
+{
+  "url": "https://your-platform.example.com/zai/webhooks",
+  "object_type": "transactions",
+  "enabled": true,
+  "description": "transactions webhook"
+}
+
+// 响应 201
+{
+  "uuid": "0f9e2c1a-0000-0000-0000-000000000000",
+  "description": "transactions webhook",
+  "url": "https://your-platform.example.com/zai/webhooks",
+  "http_method": "post",
+  "object_type": "transactions",
+  "enabled": true,
+  "created_at": "...",
+  "updated_at": "...",
+  "links": { "self": "/webhooks/0f9e2c1a-...", "jobs": "/webhooks/0f9e2c1a-.../jobs" }
+}</code></pre>
+  </div>
+</div>
+
+<p>本流程需要注册的 object_type：</p>
+<table>
+  <tr><th>object_type</th><th>触发时机 <span class="tag t-off">官方</span></th><th>在本流程中的作用</th></tr>
+  <tr><td><code>transactions</code></td><td>创建时、每次状态变化</td><td><b>入金到账的主通知</b>（NPP、DE、BPAY）；钱包付 Item；出金分录</td></tr>
+  <tr><td><code>batch_transactions</code></td><td>创建时、每次状态变化</td><td>BPAY 待结算（<code>bpay_pending</code>）；DE 批量出金；直接扣款</td></tr>
+  <tr><td><code>items</code></td><td>Item 任何数据变化（付款、冻结、退款等）</td><td>确认转给商户完成（<code>completed</code>）</td></tr>
+  <tr><td><code>disbursements</code></td><td>创建任何出金单时</td><td>商户实时提现（NPP）的结果</td></tr>
+  <tr><td><code>virtual_accounts</code></td><td><code>pending_activation</code> → <code>active</code> 或 <code>activation_failed</code></td><td>虚拟账户可用了没有</td></tr>
+  <tr><td><code>pay_ids</code></td><td>同上</td><td>PayID 可用了没有</td></tr>
+  <tr><td><code>users</code></td><td>用户任何数据变化（如 KYC 通过、被冻结）</td><td>商户 KYC 状态</td></tr>
+  <tr><td><code>accounts</code></td><td>账户（银行、卡、钱包等）创建或状态、启用状态变化</td><td>可选</td></tr>
+  <tr><td><code>companies</code></td><td>企业创建或变更</td><td>可选</td></tr>
+</table>
+<div class="box warn"><p><span class="tag t-off">官方</span> 创建 webhook 时 Zai 会向 url 发一条测试报文 <code>{ message: 'Zai callback test' }</code>，返回成功才算创建成功。<span class="tag t-test">实测</span> pre-live 用新版 API 创建时<b>没有</b>收到测试报文，创建不依赖端点在线。两种情况都要能处理：收到这条报文直接返回 200。</p></div>
+
+<h3 id="s1-jobs">1.3 查看投递记录（排查用）</h3>
+<table>
+  <tr><th>接口</th><th>主机</th><th>参数</th><th>说明</th></tr>
+  <tr><td><code>GET /webhooks</code></td><td>澳洲新 API</td><td><code>limit</code>（1–200，默认 10）、<code>offset</code></td><td>列出已注册的 webhook</td></tr>
+  <tr><td><code>GET /webhooks/{uuid}/jobs</code></td><td>澳洲新 API</td><td><code>limit</code>、<code>offset</code>、<code>status</code>（<code>success</code> / <code>failed</code>）、<code>object_id</code></td><td>每次推送一条 job，含 <code>payload</code> 和 <code>request_responses[]</code>（每次尝试的 <code>response_code</code>、<code>message</code>、<code>created_at</code>）。用 <code>status=failed</code> 找投递失败的</td></tr>
+</table>
+
+<!-- ===================================================== 3 -->
+<h2 id="s2"><span class="step-head"><span class="step-no">步骤二</span>创建客户账户</span></h2>
+<p>客户（付款方）只需基本信息即可创建，Zai 同时自动为其生成钱包。</p>
+
+<div class="api">
+  <div class="api-head"><span class="verb v-get">GET</span><span class="api-path">/users/{id}</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body"><p>先查用户是否已存在（官方 BPAY 流程的第一步）。存在则用 <code>PATCH /users/{id}</code> 更新，不存在则创建。</p></div>
+</div>
+
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/users</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>类型</th><th>说明 <span class="tag t-off">官方</span></th></tr>
+      <tr><td><code>id</code><span class="req">*</span></td><td>string</td><td>平台自己生成的唯一 ID，<b>不能含 <code>.</code></b>。之后所有接口用它引用用户</td></tr>
+      <tr><td><code>first_name</code><span class="req">*</span></td><td>string</td><td>名</td></tr>
+      <tr><td><code>last_name</code><span class="req">*</span></td><td>string</td><td>姓</td></tr>
+      <tr><td><code>email</code><span class="req">*</span></td><td>string</td><td>在平台内唯一</td></tr>
+      <tr><td><code>country</code><span class="req">*</span></td><td>string</td><td>ISO 3166-1 alpha-3，如 <code>AUS</code></td></tr>
+      <tr><td><code>mobile</code></td><td>string</td><td>国际格式，带 <code>+</code>，无空格</td></tr>
+      <tr><td><code>address_line1</code> / <code>address_line2</code> / <code>city</code> / <code>state</code> / <code>zip</code></td><td>string</td><td>地址（客户建议填，商户必填）</td></tr>
+      <tr><td><code>dob</code></td><td>string</td><td>出生日期 <code>DD/MM/YYYY</code>（客户建议填，商户必填）</td></tr>
+      <tr><td><code>government_number</code></td><td>string</td><td>证件号，澳洲为 TFN</td></tr>
+      <tr><td><code>drivers_license_number</code> / <code>drivers_license_state</code></td><td>string</td><td>驾照</td></tr>
+      <tr><td><code>ip_address</code></td><td>string</td><td>卡支付时需要</td></tr>
+      <tr><td><code>custom_descriptor</code></td><td>string</td><td>开通自定义描述后显示在账单上</td></tr>
+      <tr><td><code>company</code></td><td>object</td><td>可在创建用户时一并创建企业，内部必填 <code>name</code>、<code>legal_name</code>、<code>tax_number</code>、<code>business_email</code>、<code>country</code>（企业商户见步骤五）</td></tr>
+      <tr><td><code>logo_url</code> / <code>color_1</code> / <code>color_2</code> / <code>authorized_signer_title</code></td><td>string</td><td>其他可选项</td></tr>
+    </table>
+    <p>官方 Onboarding 指南：客户的必填项为 <code>email</code>、<code>first_name</code>、<code>last_name</code>、<code>country</code>；<code>device_id</code>、<code>ip_address</code> 只在用卡付款时才需要；建议填写地址、手机和生日。</p>
+<p class="codecap">请求示例（按官方参数构造）</p>
+<pre><code>{
+  "id": "customer-10001",
+  "first_name": "Alice",
+  "last_name": "Chen",
+  "email": "alice.chen@example.com",
+  "country": "AUS",
+  "mobile": "+61400000000"
+}</code></pre>
+<p class="codecap">响应 201 <span class="tag t-off">官方样例，节选</span></p>
+<pre><code>{
+  "users": {
+    "id": "buyer-1556506027",
+    "first_name": "Neol1556506027",
+    "last_name": "Calangi",
+    "full_name": "Neol1556506027 Calangi",
+    "email": "neol.calangi+buyer1556506027@promisepay.com",
+    "location": "AUS",
+    "verification_state": "pending",
+    "held_state": false,
+    "roles": ["customer"],
+    "dob": "encrypted",
+    "related": { "addresses": "00eb5be0-4c57-0137-ad3d-0242ac110002" },
+    "links": { "self": "...", "items": "...", "card_accounts": "...", "bank_accounts": "...", "wallet_accounts": "..." }
+  }
+}</code></pre>
+    <p><span class="tag t-test">实测</span> pre-live 创建后 <code>verification_state</code> 直接是 <code>approved</code>。</p>
+  </div>
+</div>
+
+<div class="api">
+  <div class="api-head"><span class="verb v-get">GET</span><span class="api-path">/users/{id}/wallet_accounts</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <p>取客户钱包 ID（后面开通收款方式和付款都要用）。创建用户时已自动存在，初始 <code>balance</code> 为 0，币种 AUD。</p>
+<pre><code>{
+  "wallet_accounts": {
+    "id": "5c1c6b10-4c56-0137-8cd7-0242ac110002",
+    "active": true,
+    "balance": 0,
+    "currency": "AUD",
+    "links": { "users": "...", "transactions": "...", "batch_transactions": "...",
+               "bpay_details": "...", "npp_details": "...", "virtual_accounts": "..." }
+  }
+}</code></pre>
+  </div>
+</div>
+
+<!-- ===================================================== 4 -->
+<h2 id="s3"><span class="step-head"><span class="step-no">步骤三</span>为客户开通收款方式</span></h2>
+<p>以下几种方式都让外部资金<b>进入客户钱包</b>，平台把对应号码展示给客户，客户在自己的网银或 App 里转账。</p>
+
+<h3 id="s3-va">3.1 虚拟账户（BSB + 账号，支持 NPP 与 DE）</h3>
+<p>Zai 为钱包分配一组专属银行号码。客户用网银向这组号码转账：走 NPP（实时，Osko）还是 DE（Direct Entry，批量，通常次日到账）由付款银行决定。<b>每个钱包只能有一个处于 active 或 pending_activation 的虚拟账户</b>（重复创建返回 409）。</p>
+
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/wallet_accounts/{id}/virtual_accounts</span><span class="api-host">澳洲新 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>位置</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>id</code><span class="req">*</span></td><td>path</td><td>uuid</td><td>客户钱包 ID</td></tr>
+      <tr><td><code>account_name</code></td><td>body</td><td>string ≤140</td><td>虚拟账户名，用于 CoP（Confirmation of Payee，收款人名称核验）比对</td></tr>
+      <tr><td><code>aka_names</code></td><td>body</td><td>string[]，0–3 个，每个 ≤140</td><td>别名，同样用于 CoP</td></tr>
+    </table>
+<p class="codecap">请求</p>
+<pre><code>{ "account_name": "Alice Chen", "aka_names": ["A Chen"] }</code></pre>
+<p class="codecap">响应 202 <span class="tag t-off">官方样例</span></p>
+<pre><code>{
+  "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+  "routing_number": "123456",
+  "account_number": "100000017",
+  "currency": "AUD",
+  "wallet_account_id": "ae07556e-22ef-11eb-adc1-0242ac120002",
+  "user_external_id": "ca12346e-22ef-11eb-adc1-0242ac120002",
+  "status": "pending_activation",
+  "created_at": "2020-04-27T20:28:22.378Z",
+  "updated_at": "2020-04-27T20:28:22.378Z",
+  "account_type": "NIND",
+  "full_legal_account_name": "Prop Tech Marketplace",
+  "account_name": "Real Estate Agency X",
+  "aka_names": ["Realestate agency X"],
+  "merchant_id": "46deb476c1a641eb8eb726a695bbe5bc"
+}</code></pre>
+    <table>
+      <tr><th>响应字段</th><th>含义</th></tr>
+      <tr><td><code>routing_number</code></td><td>BSB，6 位。展示给客户</td></tr>
+      <tr><td><code>account_number</code></td><td>账号，9 位。展示给客户</td></tr>
+      <tr><td><code>status</code></td><td><code>pending_activation</code> → <code>active</code> / <code>activation_failed</code>；之后可能 <code>disabled</code>、<code>closed</code>。<b>只有 active 才能收款</b></td></tr>
+      <tr><td><code>full_legal_account_name</code></td><td>账户的法定名称（平台主体名），付款人网银里可能看到这个名字</td></tr>
+      <tr><td><code>user_external_id</code></td><td>所属用户 ID</td></tr>
+    </table>
+    <p>错误：403 <code>Feature not available</code>（平台未开通虚拟账户功能）；404 钱包不存在；409 已有虚拟账户。</p>
+    <p><span class="tag t-test">实测</span> 返回 202 后约 4 秒变为 <code>active</code>。</p>
+  </div>
+</div>
+
+<table>
+  <tr><th>相关接口</th><th>主机</th><th>用途</th></tr>
+  <tr><td><code>GET /virtual_accounts/{id}</code></td><td>澳洲新 API</td><td>查单个虚拟账户（轮询状态）</td></tr>
+  <tr><td><code>GET /wallet_accounts/{id}/virtual_accounts</code></td><td>澳洲新 API</td><td>列出钱包下的虚拟账户，返回 <code>{virtual_accounts: [...], meta: {total}}</code></td></tr>
+  <tr><td><code>PATCH /virtual_accounts/{id}/status</code></td><td>澳洲新 API</td><td>体 <code>{"status": "closed"}</code>，关闭虚拟账户（只接受 <code>closed</code>）。有 active PayID 时返回 409 <code>has_active_payids</code>，要先注销 PayID</td></tr>
+  <tr><td><code>PATCH /virtual_accounts/{id}/account_name</code>、<code>.../aka_names</code></td><td>澳洲新 API</td><td>修改 CoP 名称</td></tr>
+</table>
+
+<h3 id="s3-payid">3.2 PayID（挂在虚拟账户上）</h3>
+<p>PayID 让客户用一个邮箱地址代替 BSB+账号进行 NPP 转账。前提：虚拟账户已 <code>active</code>，且邮箱的域名已在平台登记。</p>
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/virtual_accounts/{id}/pay_ids</span><span class="api-host">澳洲新 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>位置</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>id</code><span class="req">*</span></td><td>path</td><td>uuid</td><td>虚拟账户 ID</td></tr>
+      <tr><td><code>pay_id</code><span class="req">*</span></td><td>body</td><td>email ≤256</td><td>要注册的 PayID（邮箱）。域名须已在平台登记，否则 400 <code>invalid domain/sub-domain</code></td></tr>
+      <tr><td><code>type</code><span class="req">*</span></td><td>body</td><td>enum</td><td>只有 <code>EMAIL</code></td></tr>
+      <tr><td><code>details</code><span class="req">*</span></td><td>body</td><td>object</td><td><code>pay_id_name</code>（1–140，付款人查询 PayID 时看到的名字）、<code>owner_legal_name</code>（1–140，法定户名）</td></tr>
+    </table>
+<pre><code>// 请求
+{
+  "pay_id": "jsmith@mydomain.com",
+  "type": "EMAIL",
+  "details": { "pay_id_name": "J Smith", "owner_legal_name": "Mr John Smith" }
+}
+
+// 响应 202（官方样例）
+{
+  "id": "46deb476-c1a6-41eb-8eb7-26a695bbe5bc",
+  "pay_id": "jsmith@mydomain.com",
+  "type": "EMAIL",
+  "status": "pending_activation",
+  "created_at": "2020-04-27T20:28:22.378Z",
+  "updated_at": "2020-04-27T20:28:22.378Z",
+  "details": { "pay_id_name": "J Smith", "owner_legal_name": "Mr John Smith" },
+  "links": {
+    "self": "/pay_ids/46deb476-c1a6-41eb-8eb7-26a695bbe5bc",
+    "virtual_accounts": "/virtual_accounts/46deb476-c1a6-41eb-8eb7-26a695bbe5bc"
+  }
+}</code></pre>
+    <p>错误：403 <code>payid_per_user: Feature not available</code>（未开通）；409 虚拟账户未 active，或该 PayID 已被占用。</p>
+    <p>相关：<code>GET /pay_ids/{id}</code> 查询；<code>PATCH /pay_ids/{id}/status</code> 体 <code>{"status": "deregistered"}</code> 注销。PayID 状态：<code>pending_activation</code>、<code>active</code>、<code>activation_failed</code>、<code>deregistered</code>。</p>
+  </div>
+</div>
+
+<h3 id="s3-bpay">3.3 BPAY</h3>
+<p>每个钱包自带一组 BPAY 收款信息，无需创建，读取后展示给客户即可。客户在网银的 BPAY 菜单里输入 Biller Code 和 Reference（CRN）付款。</p>
+<div class="api">
+  <div class="api-head"><span class="verb v-get">GET</span><span class="api-path">/wallet_accounts/{id}/bpay_details</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+<pre><code>{
+  "wallet_accounts": {
+    "id": "5c1c6b10-4c56-0137-8cd7-0242ac110002",
+    "bpay_details": {
+      "biller_code": "230680",
+      "reference": "100014012148074",
+      "amount": "$0.00",
+      "currency": "AUD"
+    }
+  }
+}</code></pre>
+    <p><code>biller_code</code>：Zai 的 Biller Code；<code>reference</code>：该钱包的 CRN。<span class="tag t-test">实测</span> pre-live 中 CRN 为 11 位。BPAY 的 CRN 与虚拟账户号码<b>互不通用</b>：用虚拟账户号码作 CRN 付款会被拒（422 <code>invalid CRN</code>）。</p>
+    <p>官方 BPAY 时效：付款后先收到 <code>batch_transactions</code>（<code>bpay_pending</code>），<b>次个工作日</b>结算后才收到 <code>successful</code> 和入钱包的 <code>transactions</code>。</p>
+  </div>
+</div>
+
+<h3 id="s3-npp">3.4 钱包自带的 NPP 信息（平台 PayID + CRN）</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-get">GET</span><span class="api-path">/wallet_accounts/{id}/npp_details</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+<pre><code>{
+  "wallet_accounts": {
+    "id": "5c1c6b10-4c56-0137-8cd7-0242ac110002",
+    "npp_details": {
+      "pay_id": "npp@assemblypayments.com",
+      "marketplace_pay_ids": [
+        { "pay_id": "npp@assemblypayments.com", "type": "emal" },
+        { "pay_id": "Assembly Payments", "type": "orgn" },
+        { "pay_id": 96637632645, "type": "aubn" }
+      ],
+      "reference": "100014012148074",
+      "amount": "$0.00",
+      "currency": "AUD"
+    }
+  }
+}</code></pre>
+    <p>这是另一种 NPP 入金方式：客户向<b>平台级</b> PayID 转账，并在备注里填写钱包的 <code>reference</code>（CRN），Zai 按 CRN 对账到钱包。这种方式的入金 webhook 里直接带付款人信息（<code>payin_details</code>），见 <a href="#wh-npp-payid">6.5</a>。</p>
+    <p><span class="tag t-test">实测</span> pre-live 返回的 <code>pay_id</code> 为 <code>null</code>（平台未配置平台级 PayID），此时这种方式不可用，只能用虚拟账户或 BPAY。</p>
+  </div>
+</div>
+
+<h3 id="s3-compare">3.5 几种方式对比</h3>
+<table>
+  <tr><th>方式</th><th>客户需要的信息</th><th>清算</th><th>到账时效</th><th>webhook 的 type_method</th><th>webhook 里有无付款人信息</th></tr>
+  <tr><td>虚拟账户 · NPP</td><td>BSB + 账号</td><td>NPP（Osko）</td><td>实时</td><td><code>npp_payin</code></td><td>无，需回查 supplementary_data</td></tr>
+  <tr><td>虚拟账户 · DE</td><td>BSB + 账号</td><td>Direct Entry</td><td>批量，通常次日</td><td><code>direct_credit</code></td><td>无，需回查 supplementary_data</td></tr>
+  <tr><td>虚拟账户上的 PayID</td><td>邮箱 PayID</td><td>NPP</td><td>实时</td><td><code>npp_payin</code></td><td>无，需回查 supplementary_data</td></tr>
+  <tr><td>平台 PayID + CRN</td><td>平台 PayID + 备注填 CRN</td><td>NPP</td><td>实时</td><td><code>npp_payin</code></td><td><b>有</b>（<code>payin_details</code>）</td></tr>
+  <tr><td>BPAY</td><td>Biller Code + CRN</td><td>BPAY</td><td>次个工作日</td><td><code>bpay</code></td><td>无，官方未提供回查方式</td></tr>
+</table>
+
+<!-- ===================================================== 5 -->
+<h2 id="s4"><span class="step-head"><span class="step-no">步骤四</span>客户打款与入账</span></h2>
+<p>客户转账后，平台无需调用任何接口：Zai 自动对账、增加客户钱包余额，然后推送 <code>transactions</code> webhook。如需付款人信息，再调用一次回查接口。</p>
+
+<h3 id="s4-seq">4.1 时序图（以虚拟账户为例）</h3>
+<figure>
+<svg class="dg" viewBox="0 0 1000 640" role="img" aria-label="入金时序">
+  <defs>
+    <marker id="m3" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><polygon points="0,0 10,5 0,10" fill="#1d2430"/></marker>
+  </defs>
+  <rect class="n-a" x="60" y="20" width="180" height="44"/>
+  <text x="150" y="47" text-anchor="middle" class="b">客户（付款人）</text>
+  <rect class="n" x="410" y="20" width="180" height="44"/>
+  <text x="500" y="47" text-anchor="middle" class="b">平台后端</text>
+  <rect class="n-k" x="760" y="20" width="180" height="44"/>
+  <text x="850" y="47" text-anchor="middle" style="fill:#fff" class="b">Zai</text>
+  <line class="life" x1="150" y1="64" x2="150" y2="625"/>
+  <line class="life" x1="500" y1="64" x2="500" y2="625"/>
+  <line class="life" x1="850" y1="64" x2="850" y2="625"/>
+
+  <line class="e" x1="500" y1="110" x2="850" y2="110" marker-end="url(#m3)"/>
+  <text x="675" y="102" text-anchor="middle" class="mono">① POST /wallet_accounts/{id}/virtual_accounts</text>
+  <line class="e-d" x1="850" y1="155" x2="500" y2="155" marker-end="url(#m3)"/>
+  <text x="675" y="147" text-anchor="middle" class="mono">② 202 status=pending_activation</text>
+  <line class="e" x1="850" y1="200" x2="500" y2="200" marker-end="url(#m3)"/>
+  <text x="675" y="192" text-anchor="middle" class="mono">③ webhook virtual_accounts: status_updated</text>
+  <line class="e" x1="500" y1="245" x2="850" y2="245" marker-end="url(#m3)"/>
+  <text x="675" y="237" text-anchor="middle" class="mono">④（可选）POST /virtual_accounts/{id}/pay_ids</text>
+  <line class="e" x1="500" y1="290" x2="150" y2="290" marker-end="url(#m3)"/>
+  <text x="325" y="282" text-anchor="middle">⑤ 展示 BSB+账号 / PayID / BPAY</text>
+  <line class="e" x1="150" y1="345" x2="850" y2="345" marker-end="url(#m3)"/>
+  <text x="325" y="337" text-anchor="middle">⑥ 从自己的银行转账（NPP / DE / BPAY）</text>
+  <rect class="n-w" x="760" y="368" width="180" height="40"/>
+  <text x="850" y="393" text-anchor="middle">⑦ 对账，入客户钱包</text>
+  <line class="e" x1="850" y1="445" x2="500" y2="445" marker-end="url(#m3)"/>
+  <text x="675" y="437" text-anchor="middle" class="mono">⑧ webhook transactions: deposit / successful</text>
+  <line class="e-d" x1="500" y1="490" x2="850" y2="490" marker-end="url(#m3)"/>
+  <text x="675" y="482" text-anchor="middle" class="mono">⑨ HTTP 2xx（否则 24 小时内重试）</text>
+  <line class="e" x1="500" y1="535" x2="850" y2="535" marker-end="url(#m3)"/>
+  <text x="675" y="527" text-anchor="middle" class="mono">⑩ GET /transactions/{id}/supplementary_data</text>
+  <line class="e-d" x1="850" y1="580" x2="500" y2="580" marker-end="url(#m3)"/>
+  <text x="675" y="572" text-anchor="middle" class="mono">⑪ 付款人姓名、BSB、账号、备注</text>
+</svg>
+<figcaption>图 4-1　客户入金时序。实线为请求或推送，虚线为响应。⑩⑪ 仅在需要付款人信息时调用（虚拟账户和 DE 入金的 webhook 不含付款人）。</figcaption>
+</figure>
+
+<h3 id="s4-sim">4.2 pre-live 模拟入金</h3>
+<p>pre-live 没有真实银行，用以下接口模拟客户付款。<b>生产环境没有这些接口。</b></p>
+<table>
+  <tr><th>方式</th><th>接口</th><th>请求体</th><th>结果</th></tr>
+  <tr><td>BPAY <span class="tag t-off">官方</span></td><td class="wrap"><code>PATCH /testing/wallet_accounts/process_bpay</code>（核心 API 主机）</td><td class="wrap"><code>{"crn": "&lt;钱包 CRN&gt;", "amount": 10000}</code></td><td>官方：先 <code>bpay_pending</code>，次日 <code>successful</code>。<span class="tag t-test">实测</span> 立即生成 <code>deposit</code>/<code>bpay</code>/<code>successful</code> 交易，余额立即增加，没有 pending 阶段，也没有 batch_transactions；webhook 同一秒送达</td></tr>
+  <tr><td>NPP 到虚拟账户 <span class="tag t-test">实测</span></td><td class="wrap"><code>POST https://int-npp-master.platforms.prelive.assemblypayments.com/npp/receive-request</code>（带同一 Bearer 令牌）</td><td class="wrap"><code>{"vaId": "&lt;BSB&gt;&lt;账号&gt;", "amount": 2500}</code>，<code>vaId</code> 为 BSB 与账号直接拼接（15 位）</td><td>202，返回 <code>payment_instruction_id</code>（等于后续的 <code>end_to_end_id</code>）。约 1 秒内余额增加，webhook 送达。付款人固定为模拟器的测试账户，不能指定</td></tr>
+</table>
+
+<!-- ===================================================== 6 -->
+<h2 id="wh">6. 入金 webhook 解读</h2>
+
+<h3 id="wh-rules">6.1 通用规则 <span class="tag t-off">官方</span></h3>
+<table>
+  <tr><th>项</th><th>规则</th><th>平台应如何处理</th></tr>
+  <tr><td>报文内容</td><td>等于该对象 "Show" 接口的返回，顶层键就是对象名，如 <code>{"transactions": {...}}</code> 等同 <code>GET /transactions/{id}</code></td><td>用顶层键分流；必要时可用 GET 回查核对</td></tr>
+  <tr><td>请求</td><td><code>POST</code>，<code>Content-Type: application/json</code>，头 <code>Webhooks-Signature: t=&lt;unix 秒&gt;,v=&lt;签名&gt;</code>；<span class="tag t-test">实测</span> <code>User-Agent: Zai-Client/1.0.0</code></td><td>先验签再处理，见 6.2</td></tr>
+  <tr><td>响应</td><td>返回 2xx 记为成功；否则最长 24 小时指数退避重试</td><td>先持久化原始报文再返回 2xx；处理慢的逻辑异步做</td></tr>
+  <tr><td>顺序</td><td><b>不保证顺序</b></td><td>用对象的 <code>updated_at</code> 判断新旧，旧报文不覆盖新状态</td></tr>
+  <tr><td>重复</td><td>重试会重复送达同一状态</td><td>用 <code>id + state</code> 去重（同一笔交易的不同状态各发一次）</td></tr>
+  <tr><td>金额</td><td><code>amount</code> 为整数，单位分</td><td><code>2500</code> = 25.00 AUD</td></tr>
+</table>
+
+<h3 id="wh-verify">6.2 签名校验</h3>
+<ol>
+  <li>取请求头 <code>Webhooks-Signature</code>，按 <code>,</code> 拆分，每段再按 <code>=</code> 拆成前缀与值，得到 <code>t</code>（时间戳）和 <code>v</code>（签名，可能有多个）。</li>
+  <li>拼接 <code>signed_payload = t + "." + 原始请求体字符串</code>。必须用<b>未经解析的原始字节</b>，重新序列化的 JSON 会导致签名不符。</li>
+  <li>以步骤一设置的 <code>secret_key</code> 为密钥，计算 HMAC-SHA256。</li>
+  <li>结果做 <b>base64url 编码、不带 <code>=</code> 填充</b>。</li>
+  <li>与 <code>v</code> 做常量时间比较；并检查 <code>当前时间 − t</code> 在自定的容忍范围内（官方未规定数值，常用 5 分钟）。每次推送（包括重试）的 t 和签名都是新生成的。</li>
+</ol>
+<p class="codecap">Node.js 示例</p>
+<pre><code>const crypto = require('crypto');
+
+function verifyZaiSignature(rawBody, header, secretKey, toleranceSec = 300) {
+  const parts = header.split(',').map(s => s.trim().split('='));
+  const t = parts.find(([k]) => k === 't')?.[1];
+  const sigs = parts.filter(([k]) => k === 'v').map(([, v]) => v);
+  if (!t || sigs.length === 0) return false;
+  if (Math.abs(Date.now() / 1000 - Number(t)) > toleranceSec) return false;
+
+  const expected = crypto.createHmac('sha256', secretKey)
+    .update(`${t}.${rawBody}`)
+    .digest('base64url');                       // base64url，无填充
+  const exp = Buffer.from(expected);
+  return sigs.some(v => {
+    const got = Buffer.from(v);
+    return got.length === exp.length &amp;&amp; crypto.timingSafeEqual(got, exp);
+  });
+}</code></pre>
+<div class="box warn"><p><span class="tag t-q">注意</span> 官方页面的 .NET 示例把 <code>/</code> 映射成 <code>-</code>、<code>+</code> 映射成 <code>_</code>，与 base64url 标准相反（标准是 <code>+</code>→<code>-</code>、<code>/</code>→<code>_</code>），照抄会校验失败。其余语言的示例是正确的。</p></div>
+
+<h3 id="wh-route">6.3 分流方法</h3>
+<figure>
+<svg class="dg" viewBox="0 0 1000 530" role="img" aria-label="webhook 分流">
+  <defs>
+    <marker id="m4" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><polygon points="0,0 10,5 0,10" fill="#1d2430"/></marker>
+  </defs>
+  <rect class="n-k" x="400" y="10" width="200" height="44"/>
+  <text x="500" y="37" text-anchor="middle" style="fill:#fff" class="b">收到 Zai 的 POST</text>
+  <line class="e" x1="500" y1="54" x2="500" y2="80" marker-end="url(#m4)"/>
+  <polygon class="n-w" points="500,80 610,120 500,160 390,120"/>
+  <text x="500" y="117" text-anchor="middle" class="b">签名有效且</text>
+  <text x="500" y="135" text-anchor="middle" class="b">时间戳未过期？</text>
+  <line class="e" x1="610" y1="120" x2="760" y2="120" marker-end="url(#m4)"/>
+  <text x="685" y="112" text-anchor="middle">否</text>
+  <rect class="n" x="760" y="98" width="220" height="44"/>
+  <text x="870" y="125" text-anchor="middle">返回 4xx，不处理</text>
+  <line class="e" x1="500" y1="160" x2="500" y2="190" marker-end="url(#m4)"/>
+  <text x="512" y="180">是</text>
+  <rect class="n" x="340" y="190" width="320" height="44"/>
+  <text x="500" y="217" text-anchor="middle">保存原始报文；按 id+state 去重</text>
+  <line class="e" x1="500" y1="234" x2="500" y2="260" marker-end="url(#m4)"/>
+  <rect class="n" x="340" y="260" width="320" height="44"/>
+  <text x="500" y="287" text-anchor="middle">读取顶层键（= object_type）</text>
+  <line class="e" x1="500" y1="304" x2="500" y2="325"/>
+  <line class="e" x1="85" y1="325" x2="915" y2="325"/>
+  <line class="e" x1="85" y1="325" x2="85" y2="345" marker-end="url(#m4)"/>
+  <line class="e" x1="250" y1="325" x2="250" y2="345" marker-end="url(#m4)"/>
+  <line class="e" x1="415" y1="325" x2="415" y2="345" marker-end="url(#m4)"/>
+  <line class="e" x1="585" y1="325" x2="585" y2="345" marker-end="url(#m4)"/>
+  <line class="e" x1="750" y1="325" x2="750" y2="345" marker-end="url(#m4)"/>
+  <line class="e" x1="915" y1="325" x2="915" y2="345" marker-end="url(#m4)"/>
+  <rect class="n-a" x="10" y="345" width="150" height="60"/>
+  <text x="85" y="370" text-anchor="middle" class="mono b">transactions</text>
+  <text x="85" y="392" text-anchor="middle" class="sm">入金 / 付 Item / 出金分录</text>
+  <rect class="n" x="175" y="345" width="150" height="60"/>
+  <text x="250" y="370" text-anchor="middle" class="mono b">batch_transactions</text>
+  <text x="250" y="392" text-anchor="middle" class="sm">BPAY 待结算 / DE 出金</text>
+  <rect class="n" x="340" y="345" width="150" height="60"/>
+  <text x="415" y="370" text-anchor="middle" class="mono b">items</text>
+  <text x="415" y="392" text-anchor="middle" class="sm">转给商户的状态</text>
+  <rect class="n" x="510" y="345" width="150" height="60"/>
+  <text x="585" y="370" text-anchor="middle" class="mono b">disbursements</text>
+  <text x="585" y="392" text-anchor="middle" class="sm">实时提现结果</text>
+  <rect class="n" x="675" y="345" width="150" height="60"/>
+  <text x="750" y="370" text-anchor="middle" class="mono b">virtual_accounts</text>
+  <text x="750" y="392" text-anchor="middle" class="sm">虚拟账户状态</text>
+  <rect class="n" x="840" y="345" width="150" height="60"/>
+  <text x="915" y="370" text-anchor="middle" class="mono b">pay_ids</text>
+  <text x="915" y="392" text-anchor="middle" class="sm">PayID 状态</text>
+  <line class="e" x1="85" y1="405" x2="85" y2="440" marker-end="url(#m4)"/>
+  <rect class="n-a" x="10" y="440" width="980" height="78"/>
+  <text x="24" y="464" class="b">transactions 再按 type / type_method / debit_credit 区分：</text>
+  <text x="24" y="486" class="mono">deposit + npp_payin | direct_credit | bpay, credit  → 客户入金（看 account_id 是哪个钱包）</text>
+  <text x="24" y="506" class="mono">payment + wallet_account_transfer, debit → 钱包付 Item　　disbursement + direct_credit, debit → 提现出账</text>
+</svg>
+<figcaption>图 6-1　webhook 处理与分流。virtual_accounts 和 pay_ids 的报文没有对象包装，顶层是 <code>event</code>、<code>name</code> 等字段（见 6.10），可用 <code>name</code> 字段识别。</figcaption>
+</figure>
+
+<p>识别"客户入金"的条件：顶层键 <code>transactions</code>，<code>type = deposit</code>，<code>debit_credit = credit</code>，<code>state = successful</code>，<code>account_type = wallet_account</code>。<code>account_id</code> 是收款的钱包 ID，<code>user_id</code> 是钱包所属用户（即该客户），据此确定"谁的钱到了"。</p>
+
+<h3 id="wh-npp-va">6.4 样例：NPP 经虚拟账户（BSB+账号）入金 <span class="tag t-off">官方原文</span></h3>
+<p>经虚拟账户上的 PayID 入金，官方样例与此完全相同。</p>
+<pre><code>{
+  "transactions": {
+    "id": "4fe213f0-a4a1-0139-7adf-0a58a9feac03",
+    "created_at": "2021-06-01T00:50:40.960Z",
+    "updated_at": "2021-06-01T00:50:40.965Z",
+    "description": "Credit of $1.00 to Wallet Account by Debit of $1.00 from NPP Payin Funding Account",
+    "payee_name": null,
+    "type": "deposit",
+    "type_method": "npp_payin",
+    "state": "successful",
+    "user_id": "buyer-1052152410015",
+    "user_name": "Neol Buyer",
+    "account_id": "3bf86450-a498-0139-7556-0a58a9feac03",
+    "account_type": "wallet_account",
+    "amount": 100,
+    "currency": "AUD",
+    "debit_credit": "credit",
+    "marketplace": {
+      "group_name": null,
+      "name": "platform neol 1622181174",
+      "short_name": null,
+      "uuid": "87094560-9fad-4ade-945b-d048507ac966"
+    },
+    "related": {
+      "transactions": [
+        {
+          "id": "4fe207a0-a4a1-0139-0e02-0a58a9feac03",
+          "account_id": "9d414fe1-3668-4ce6-8fa8-ddb80fc8ab43",
+          "account_type": "npp_payin_account",
+          "user_id": "buyer-1052152410015",
+          "user_name": "Neol Buyer"
+        }
+      ]
+    },
+    "payin_details": null,
+    "links": {
+      "self": null,
+      "users": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/users",
+      "fees": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/fees",
+      "wallet_accounts": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/wallet_accounts",
+      "card_accounts": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/card_accounts",
+      "paypal_accounts": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/paypal_accounts",
+      "bank_accounts": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/bank_accounts",
+      "items": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/items",
+      "marketplaces": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/marketplaces",
+      "npp_payin_transaction_detail": null,
+      "supplementary_data": "/transactions/4fe213f0-a4a1-0139-7adf-0a58a9feac03/supplementary_data"
+    }
+  }
+}</code></pre>
+<p>解读：客户 <code>buyer-1052152410015</code> 的钱包 <code>3bf86450-…</code> 经 NPP 收到 1.00 AUD，已入账。<code>payin_details</code> 为 <code>null</code>，报文里<b>没有付款人信息</b>；要知道是谁付的，用 <code>links.supplementary_data</code> 的路径回查（见 <a href="#wh-payer">6.9</a>）。<span class="tag t-test">实测</span> pre-live 收到的报文结构与此一致。</p>
+
+<h3 id="wh-npp-payid">6.5 样例：NPP 经平台 PayID + CRN 入金 <span class="tag t-off">官方原文</span></h3>
+<pre><code>{
+    "transactions": {
+        "id": "49f1cb10-0202-0138-225b-028e897a70a5",
+        "created_at": "2019-12-16T07:19:14.966Z",
+        "updated_at": "2019-12-16T07:19:14.968Z",
+        "description": "Credit of $100,000.00 to Wallet Account by Debit of $100,000.00 from NPP Payin Funding Account",
+        "payee_name": "ASSEMBLY TEST",
+        "type": "deposit",
+        "type_method": "npp_payin",
+        "state": "successful",
+        "user_id": "449416d8-ec3c-4c0b-a326-e2cfaadaa3a6",
+        "user_name": "Neol Buyer",
+        "account_id": "89290ee0-7510-0137-fdc6-06502c58c658",
+        "account_type": "wallet_account",
+        "amount": 10000000,
+        "currency": "AUD",
+        "debit_credit": "credit",
+        "marketplace": {
+            "group_name": null,
+            "name": "Assembly Production",
+            "short_name": null,
+            "uuid": "cbec69ee-2153-4ac0-940c-cca51a0ff2e8"
+        },
+        "related": {
+            "transactions": [{
+                "id": "49f1b7f0-0202-0138-1aab-028e897a70a5",
+                "account_id": "7cfcf2ac-f274-4793-a47c-08c8bc82234f",
+                "account_type": "npp_payin_account",
+                "user_id": "449416d8-ec3c-4c0b-a326-e2cfaadaa3a6"
+            }]
+        },
+        "payin_details": {
+            "debtor_name": "ASSEMBLY TEST",
+            "debtor_legal_name": "ASSEMBLY TEST",
+            "debtor_bsb": "098765",
+            "debtor_account": "09876512345678",
+            "clearing_system_transaction_id": "CTBAAUSNXXXN20191216050126353211111",
+            "remittance_information": "100014014111111",
+            "pay_id": "test@assemblypayments.com.au",
+            "pay_id_type": "/EMAL",
+            "end_to_end_id": "NOTPROVIDED",
+            "npp_payin_internal_id": "5ce94260-1fd4-11ea-bc20-efacc9a3e552"
+        },
+        "links": {
+            "self": null,
+            "users": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/users",
+            "fees": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/fees",
+            "wallet_accounts": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/wallet_accounts",
+            "card_accounts": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/card_accounts",
+            "paypal_accounts": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/paypal_accounts",
+            "bank_accounts": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/bank_accounts",
+            "items": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/items",
+            "marketplaces": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/marketplaces",
+            "npp_payin_transaction_detail": "/transactions/49f1cb10-0202-0138-225b-028e897a70a5/npp_payin_transaction_detail"
+        }
+    }
+}</code></pre>
+<p>解读：<code>payin_details</code> 直接给出付款人户名、BSB、账号；<code>remittance_information</code> 是客户填写的备注，即钱包 CRN（<code>100014014111111</code>），Zai 就是靠它对账到这个钱包的。</p>
+
+<h3 id="wh-de">6.6 样例：DE（Direct Entry）经虚拟账户入金 <span class="tag t-off">官方原文</span></h3>
+<pre><code>{
+  "transactions": {
+    "id": "6eaf2790-a4a1-0139-b8b5-0a58a9feac03",
+    "created_at": "2021-06-01T00:51:32.636Z",
+    "updated_at": "2021-06-01T00:51:32.640Z",
+    "description": "Credit of $1.00 to Wallet Account by Debit of $1.00 from Direct Entry Funding Account",
+    "payee_name": null,
+    "type": "deposit",
+    "type_method": "direct_credit",
+    "state": "successful",
+    "user_id": "buyer-1052152410015",
+    "user_name": "Neol Buyer",
+    "account_id": "3bf86450-a498-0139-7556-0a58a9feac03",
+    "account_type": "wallet_account",
+    "amount": 100,
+    "currency": "AUD",
+    "debit_credit": "credit",
+    "marketplace": {
+      "group_name": null,
+      "name": "platform neol 1622181174",
+      "short_name": null,
+      "uuid": "87094560-9fad-4ade-945b-d048507ac966"
+    },
+    "related": {
+      "transactions": [
+        {
+          "id": "6eaf1a30-a4a1-0139-564a-0a58a9feac03",
+          "account_id": "1d6bb590-0c51-0139-5acb-0a58a9feac2a",
+          "account_type": "de_payin_account",
+          "user_id": "buyer-1052152410015",
+          "user_name": "Neol Buyer"
+        }
+      ]
+    },
+    "links": {
+      "self": null,
+      "users": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/users",
+      "fees": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/fees",
+      "wallet_accounts": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/wallet_accounts",
+      "card_accounts": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/card_accounts",
+      "paypal_accounts": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/paypal_accounts",
+      "bank_accounts": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/bank_accounts",
+      "items": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/items",
+      "marketplaces": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/marketplaces",
+      "npp_payin_transaction_detail": null,
+      "supplementary_data": "/transactions/6eaf2790-a4a1-0139-b8b5-0a58a9feac03/supplementary_data"
+    }
+  }
+}</code></pre>
+<p>与 NPP 的区别：<code>type_method = direct_credit</code>；<code>related</code> 里是 <code>de_payin_account</code>；<b>报文中根本没有 <code>payin_details</code> 这个键</b>。付款人同样要回查 supplementary_data。</p>
+
+<h3 id="wh-bpay">6.7 样例：BPAY 入金 <span class="tag t-off">官方原文</span></h3>
+<pre><code>{
+    "transactions": {
+        "id": "c7dfc660-01d5-0138-f9ed-0292c5a1dee7",
+        "created_at": "2019-12-16T02:00:38.884Z",
+        "updated_at": "2019-12-16T02:00:38.886Z",
+        "description": "Credit of $1,153.46 to Wallet Account by Debit of $1,153.46 from BPAY Funding Account",
+        "payee_name": null,
+        "type": "deposit",
+        "type_method": "bpay",
+        "state": "successful",
+        "user_id": "c934dc1e-a646-4972-b1c4-ef0f77337298",
+        "user_name": "Neol Buyer",
+        "account_id": "d92296c0-8f32-0137-95dd-06ddcda9b4cc",
+        "account_type": "wallet_account",
+        "amount": 115346,
+        "currency": "AUD",
+        "debit_credit": "credit",
+        "marketplace": {
+            "group_name": null,
+            "name": "Assembly Production",
+            "short_name": null,
+            "uuid": "7e2f32da-eaaf-41b0-b31d-1a79823de1cf"
+        },
+        "related": {
+            "transactions": [{
+                "id": "c7dfb260-01d5-0138-73ca-0292c5a1dee7",
+                "account_id": null,
+                "account_type": "bpay_funding_account",
+                "user_id": "d5556ed140a90e9fe23575f7e2191072"
+            }]
+        },
+        "links": {
+            "self": null,
+            "users": "/transactions/c7dfc660-01d5-0138-f9ed-0292c5a1dee7/users",
+            "fees": "/transactions/c7dfc660-01d5-0138-f9ed-0292c5a1dee7/fees",
+            "wallet_accounts": "/transactions/c7dfc660-01d5-0138-f9ed-0292c5a1dee7/wallet_accounts",
+            "card_accounts": "/transactions/c7dfc660-01d5-0138-f9ed-0292c5a1dee7/card_accounts",
+            "paypal_accounts": "/transactions/c7dfc660-01d5-0138-f9ed-0292c5a1dee7/paypal_accounts",
+            "bank_accounts": "/transactions/c7dfc660-01d5-0138-f9ed-0292c5a1dee7/bank_accounts",
+            "items": "/transactions/c7dfc660-01d5-0138-f9ed-0292c5a1dee7/items",
+            "marketplaces": "/transactions/c7dfc660-01d5-0138-f9ed-0292c5a1dee7/marketplaces",
+            "npp_payin_transaction_detail": null
+        }
+    }
+}</code></pre>
+<p>解读：1,153.46 AUD 经 BPAY 入钱包。没有 <code>payin_details</code>，也没有 <code>supplementary_data</code> 链接，<b>无法得到付款人信息</b>。官方说生产环境在此之前会先有一条 <code>batch_transactions</code>（<code>type=bpay</code>，<code>state=bpay_pending</code>，12110），结算后该批次变为 <code>successful</code>，同时推送上面这条 <code>transactions</code>。<b>以 transactions 的 successful 作为入账依据</b>；bpay_pending 只表示"已付款、待结算"。</p>
+
+<h3 id="wh-fields">6.8 字段逐项解读（transactions 入金）</h3>
+<table>
+  <tr><th>字段</th><th>含义</th><th>如何使用</th></tr>
+  <tr><td><code>id</code></td><td>Zai 交易 ID</td><td>与 <code>state</code> 组合作为幂等键；回查用</td></tr>
+  <tr><td><code>created_at</code> / <code>updated_at</code></td><td>UTC 时间</td><td><code>updated_at</code> 用于处理乱序</td></tr>
+  <tr><td><code>type</code></td><td><code>deposit</code> 入金；<code>payment</code> 付款；<code>disbursement</code> 出金；<code>refund</code> 等</td><td>第一层分类</td></tr>
+  <tr><td><code>type_method</code></td><td><code>npp_payin</code>、<code>direct_credit</code>、<code>bpay</code>、<code>wallet_account_transfer</code>、<code>credit_card</code>、<code>direct_debit</code></td><td>入金渠道</td></tr>
+  <tr><td><code>state</code></td><td>入金只有 <code>successful</code></td><td>successful 才计入余额</td></tr>
+  <tr><td><code>user_id</code> / <code>user_name</code></td><td>钱包所属的平台用户</td><td>确定是哪个客户的钱。<b>不是付款人</b></td></tr>
+  <tr><td><code>account_id</code> / <code>account_type</code></td><td>入账的钱包 ID / <code>wallet_account</code></td><td>与步骤二保存的钱包 ID 对应</td></tr>
+  <tr><td><code>amount</code> / <code>currency</code></td><td>分 / AUD</td><td>除以 100 得到元</td></tr>
+  <tr><td><code>debit_credit</code></td><td><code>credit</code> = 钱包增加</td><td>入金恒为 credit</td></tr>
+  <tr><td><code>description</code></td><td>英文描述，含渠道（NPP Payin / Direct Entry / BPAY Funding Account）</td><td>仅供展示，不要解析</td></tr>
+  <tr><td><code>payee_name</code></td><td>平台 PayID+CRN 方式时有值，其余为 null</td><td>—</td></tr>
+  <tr><td><code>related.transactions[]</code></td><td>同一笔资金在 Zai 内部账本上的<b>对手方分录</b>：<code>npp_payin_account</code> / <code>de_payin_account</code> / <code>bpay_funding_account</code></td><td><span class="tag t-test">实测</span> 不是付款人账户；其 <code>account_id</code> 是 Zai 内部资金账户，对同一虚拟账户的多笔入金是同一个值，平台无权查询（401）。<b>不要用它识别付款人</b></td></tr>
+  <tr><td><code>payin_details</code></td><td>付款人信息；仅平台 PayID+CRN 方式有值。虚拟账户方式为 <code>null</code>；DE、BPAY 没有该键</td><td>有值时直接用</td></tr>
+  <tr><td><code>links.supplementary_data</code></td><td>NPP 经虚拟账户、DE 时有路径；BPAY 无</td><td>回查付款人</td></tr>
+  <tr><td><code>links.npp_payin_transaction_detail</code></td><td>平台 PayID+CRN 方式有路径，其余 null</td><td>—</td></tr>
+  <tr><td><code>links.self</code></td><td>webhook 中为 null；用 <code>GET /transactions/{id}</code> 取回时有值</td><td>—</td></tr>
+</table>
+
+<h3 id="wh-payer">6.9 付款人信息从哪里取</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-get">GET</span><span class="api-path">/transactions/{id}/supplementary_data</span><span class="api-host">澳洲新 API 主机（核心 API 主机返回 404）</span></div>
+  <div class="api-body">
+    <p>适用于"已成功对账的 NPP 和 DE 入金"。不存在时返回 404 <code>Transaction data not found</code>。</p>
+<p class="codecap">响应 200 <span class="tag t-test">实测 pre-live，NPP 经虚拟账户</span></p>
+<pre><code>{
+  "id": "243640b0-b09f-013f-c1a8-0a58a9feac03",
+  "debtor_name": "paytozaitest",
+  "debtor_bsb": "802950",
+  "debtor_account": "802950123456780",
+  "creditor_account": "803320103534137",
+  "creditor_name": "Zai Australia Pty. Ltd.",
+  "remittance_information": "(missing)",
+  "type": "deposit",
+  "type_method": "npp_payin",
+  "npp_details": {
+    "pay_id": "",
+    "pay_id_type": "EMAIL",
+    "clearing_system_transaction_id": "CUSCAU2SXXX20261022000000007338287",
+    "end_to_end_id": "CUSCAU2SXXX20261022000000007338287",
+    "cdtr_ref_inf": "creditor reference",
+    "ultm_cdtr_id": "",
+    "ultm_cdtr_scheme_nm": "",
+    "ultm_cdtr_nm": "ultimate creditor name",
+    "isInternationalPayment": false,
+    "ctgy_purp": "",
+    "debtor_legal_name": "paytozaitest"
+  },
+  "links": { "self": "…/supplementary_data", "users": "…", "wallet_accounts": "…", "marketplaces": "…", "transactions": "/transactions/243640b0-…" }
+}</code></pre>
+    <table>
+      <tr><th>字段</th><th>含义</th></tr>
+      <tr><td><code>debtor_name</code> / <code>npp_details.debtor_legal_name</code></td><td>付款人户名 / 法定名</td></tr>
+      <tr><td><code>debtor_bsb</code> / <code>debtor_account</code></td><td>付款人 BSB / 账号</td></tr>
+      <tr><td><code>creditor_account</code></td><td>收款号码，即虚拟账户的 BSB+账号</td></tr>
+      <tr><td><code>remittance_information</code></td><td>付款人填写的备注；未填为 <code>(missing)</code></td></tr>
+      <tr><td><code>npp_details.end_to_end_id</code> / <code>clearing_system_transaction_id</code></td><td>NPP 清算标识，可用于与银行对账。DE 入金没有 <code>npp_details</code></td></tr>
+    </table>
+  </div>
+</div>
+<table>
+  <tr><th>入金方式</th><th>付款人信息来源</th></tr>
+  <tr><td>NPP · 平台 PayID + CRN</td><td>webhook 的 <code>payin_details</code></td></tr>
+  <tr><td>NPP · 虚拟账户 / 虚拟账户上的 PayID</td><td>回查 supplementary_data <span class="tag t-test">实测 pre-live 可用</span></td></tr>
+  <tr><td>DE · 虚拟账户</td><td>回查 supplementary_data <span class="tag t-q">官方一处说仅生产可用</span></td></tr>
+  <tr><td>BPAY</td><td>官方未提供 <span class="tag t-q">待确认</span></td></tr>
+</table>
+<div class="box"><p><span class="tag t-test">实测</span> NPP 入金调用 <code>GET /transactions/{id}/bank_accounts</code> 返回 404：入金交易不关联任何 bank_account 对象，不能用它反查付款人。</p></div>
+
+<h3 id="wh-status">6.10 虚拟账户 / PayID 状态 webhook <span class="tag t-off">官方原文</span></h3>
+<p>这两种报文<b>没有对象包装</b>，只通知状态变化，不含账户详情。收到后用 <code>GET /virtual_accounts/{id}</code> 或 <code>GET /pay_ids/{id}</code> 取最新状态。</p>
+<pre><code>// virtual_accounts（官方原文缺一个逗号，已补上）
+{
+  "event": "status_updated",
+  "id": "123e4567-e89b-12d3-a456-426614174000",
+  "link": "/virtual_accounts/123e4567-e89b-12d3-a456-426614174000",
+  "name": "virtual_accounts",
+  "updatedAt": "2021-08-11T18:00:00+12:00"
+}
+
+// pay_ids
+{
+  "event": "status_updated",
+  "id": "46deb476-c1a6-41eb-8eb7-26a695bbe5bc",
+  "name": "payid",
+  "newStatus": "active",
+  "oldStatus": "pending_activation",
+  "updatedAt": "2022-04-21T08:57:54Z",
+  "link": "/payid/46deb476-c1a6-41eb-8eb7-26a695bbe5bc"
+}</code></pre>
+<p>注意：PayID 报文的 <code>name</code> 是 <code>payid</code>，与 object_type <code>pay_ids</code> 不同；时间字段是驼峰 <code>updatedAt</code>。</p>
+
+<!-- ===================================================== 7 -->
+<h2 id="s5"><span class="step-head"><span class="step-no">步骤五</span>创建商户账户</span></h2>
+<p>商户是收款方（payout user）。与客户相比，商户必须<b>通过 KYC 审核</b>，并<b>设置出金账户</b>，否则无法收款和提现。官方原话："没有出金账户，商户无法收到款项"。</p>
+
+<h3 id="s5-user">5.1 商户用户与企业</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/users</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <p>参数同<a href="#s2">步骤二</a>，但官方 Onboarding 指南要求商户（个人或企业主联系人）以下字段<b>全部必填</b>：</p>
+    <p><code>id</code>、<code>email</code>、<code>first_name</code>、<code>last_name</code>、<code>address_line1</code>、<code>city</code>、<code>state</code>、<code>zip</code>、<code>country</code>、<code>dob</code></p>
+<pre><code>{
+  "id": "merchant-20001",
+  "first_name": "Bob",
+  "last_name": "Lee",
+  "email": "bob@shop.example.com",
+  "mobile": "+61400000001",
+  "address_line1": "1 George St",
+  "city": "Sydney",
+  "state": "NSW",
+  "zip": "2000",
+  "country": "AUS",
+  "dob": "01/02/1985"
+}</code></pre>
+    <p>创建后 <code>verification_state</code> 为 <code>pending</code>，审核通过后变为 <code>approved</code>（见 <a href="#s5-kyc">5.4</a>）。</p>
+  </div>
+</div>
+
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/companies</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <p>企业商户需要额外创建企业并关联到主联系人用户（也可在 <code>POST /users</code> 时用 <code>company</code> 对象一并创建）。</p>
+    <table>
+      <tr><th>参数</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>user_id</code><span class="req">*</span></td><td>string</td><td>关联的用户（主联系人）</td></tr>
+      <tr><td><code>name</code><span class="req">*</span></td><td>string</td><td>企业名，如 <code>ABC</code></td></tr>
+      <tr><td><code>legal_name</code><span class="req">*</span></td><td>string</td><td>法定名称，如 <code>ABC Pty Ltd</code></td></tr>
+      <tr><td><code>tax_number</code><span class="req">*</span></td><td>string</td><td>ABN / 税号</td></tr>
+      <tr><td><code>country</code><span class="req">*</span></td><td>string</td><td>3 位国家代码，如 <code>AUS</code></td></tr>
+      <tr><td><code>business_email</code></td><td>string</td><td>企业邮箱，不建议用个人或临时邮箱</td></tr>
+      <tr><td><code>charge_tax</code></td><td>boolean</td><td>是否收 GST</td></tr>
+      <tr><td><code>address_line1</code> / <code>address_line2</code> / <code>city</code> / <code>state</code> / <code>zip</code> / <code>phone</code></td><td>string</td><td>官方 Onboarding 指南对企业商户要求：地址、城市、州、邮编、电话都要填</td></tr>
+    </table>
+<pre><code>// 响应 201（官方样例）
+{
+  "companies": {
+    "id": "0386b4e0-6f59-0138-567d-0a58a9feac03",
+    "name": "ABC",
+    "legal_name": "ABC Pty Ltd",
+    "tax_number": "123456789",
+    "business_email": "abc@email.com",
+    "charge_tax": null,
+    "phone": null,
+    "related": { "address": "0386a290-...", "users": "7443ead0-..." }
+  }
+}</code></pre>
+  </div>
+</div>
+
+<h3 id="s5-bank">5.2 商户银行账户</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/bank_accounts</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>user_id</code><span class="req">*</span></td><td>string</td><td>商户用户 ID</td></tr>
+      <tr><td><code>bank_name</code><span class="req">*</span></td><td>string</td><td>银行名</td></tr>
+      <tr><td><code>account_name</code><span class="req">*</span></td><td>string</td><td>户名</td></tr>
+      <tr><td><code>routing_number</code><span class="req">*</span></td><td>string</td><td>BSB（6 位）</td></tr>
+      <tr><td><code>account_number</code><span class="req">*</span></td><td>string</td><td>账号</td></tr>
+      <tr><td><code>account_type</code><span class="req">*</span></td><td>enum</td><td><code>savings</code> / <code>checking</code></td></tr>
+      <tr><td><code>holder_type</code><span class="req">*</span></td><td>enum</td><td><code>personal</code> / <code>business</code></td></tr>
+      <tr><td><code>country</code><span class="req">*</span></td><td>string</td><td><code>AUS</code></td></tr>
+      <tr><td><code>payout_currency</code></td><td>string</td><td>出金币种，<code>AUD</code></td></tr>
+      <tr><td><code>currency</code></td><td>string</td><td>默认为平台币种</td></tr>
+    </table>
+<pre><code>// 请求
+{
+  "user_id": "merchant-20001",
+  "bank_name": "Westpac",
+  "account_name": "Bob Lee",
+  "routing_number": "032000",
+  "account_number": "123456",
+  "account_type": "checking",
+  "holder_type": "personal",
+  "country": "AUS",
+  "payout_currency": "AUD"
+}
+
+// 响应 201（结构，按官方 schema）
+{
+  "bank_accounts": {
+    "id": "7fac6c60-6f5b-0138-eb9a-0a58a9feac03",
+    "active": true,
+    "currency": "AUD",
+    "verification_status": "in_progress",
+    "verification": { "verified_at": "...", "verification_method": "COP", "result": { "match_result": "MTCH" } },
+    "bank": {
+      "bank_name": "Westpac", "account_name": "Bob Lee",
+      "routing_number": "XXXXX0", "account_number": "XXX456",
+      "holder_type": "personal", "account_type": "checking", "country": "AUS",
+      "direct_debit_authority_status": null
+    },
+    "links": { "self": "...", "users": "...", "direct_debit_authorities": "..." }
+  }
+}</code></pre>
+    <p>返回的 <code>id</code> 就是后面提现时的 <code>account_id</code>。读取时号码是遮蔽的。创建时 Zai 会做 CoP（收款人名称核验），结果在 <code>verification.result.match_result</code>，官方枚举为 <code>MTCH</code>、<code>MTCO</code>、<code>CMTC</code>、<code>WMTC</code>、<code>NMTC</code>、<code>NMTO</code>、<code>NINF</code>、<code>NFND</code>、<code>CLSD</code>。<span class="tag t-q">待确认</span> 官方未给出各值含义；按代码字面推测：MTCH 匹配，CMTC/WMTC 近似匹配，NMTC 不匹配，NFND 未找到，CLSD 账户已关闭。</p>
+  </div>
+</div>
+
+<h3 id="s5-disb">5.3 设置出金账户</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-patch">PATCH</span><span class="api-path">/users/{id}/disbursement_account</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>位置</th><th>说明</th></tr>
+      <tr><td><code>id</code><span class="req">*</span></td><td>path</td><td>商户用户 ID</td></tr>
+      <tr><td><code>account_id</code><span class="req">*</span></td><td>body</td><td>5.2 返回的银行账户 ID</td></tr>
+    </table>
+<pre><code>{ "account_id": "7fac6c60-6f5b-0138-eb9a-0a58a9feac03" }</code></pre>
+    <p>响应 200，返回 users 对象；之后 users 的 <code>related.payout_account</code> 指向该银行账户。</p>
+  </div>
+</div>
+
+<h3 id="s5-kyc">5.4 商户 KYC 状态</h3>
+<table>
+  <tr><th>verification_state</th><th>码</th><th>含义</th></tr>
+  <tr><td><code>pending</code></td><td>23000</td><td>已创建，待审核</td></tr>
+  <tr><td><code>pending_check</code></td><td>23100</td><td>审核中</td></tr>
+  <tr><td><code>approved_kyc_check</code></td><td>23150</td><td>KYC 已通过，待风控（underwriting）</td></tr>
+  <tr><td><code>approved</code></td><td>23200</td><td>正常，可收款、出金</td></tr>
+</table>
+<ul>
+  <li>生产环境由 Zai 审核，结果通过 <code>users</code> webhook 通知（如 KYC approved / held）。<code>held_state = true</code> 表示被冻结。</li>
+  <li>pre-live 可手动置为已验证：官方 reference 写 <code>PATCH /users/{id}/identity_verified</code>；官方 Postman 集合写 <code>PATCH /users/{id}?type=identity_verified</code>。<span class="tag t-q">两处路径不一致</span> <span class="tag t-test">实测</span> pre-live 新建用户已直接是 <code>approved</code>，通常不需要调用。</li>
+  <li>官方说出金额度会随出金量增长而调整，但没有公布阈值。</li>
+</ul>
+
+<!-- ===================================================== 8 -->
+<h2 id="s6"><span class="step-head"><span class="step-no">步骤六</span>转给商户（Item）</span></h2>
+<p>用 Item 把客户钱包里的钱付给商户：建一个 buyer=客户、seller=商户的 Item，再用客户钱包为它付款。<code>payment_type = 2</code>（Express）表示付款即完成，资金直接给到商户。</p>
+<div class="box warn">
+  <p><b>前提</b><span class="tag t-q">需 Zai 开通</span> 官方 Wallet Accounts 指南：要把钱包作为付款来源（make_payment 时 <code>account_id</code> 传钱包 ID），需要联系 Zai 支持开通。未开通时用钱包付款会失败。</p>
+  <p><code>release_payment</code> 已标为"Deprecated - Do Not Use"（仅供旧的托管模式客户使用），新流程不要用。</p>
+</div>
+
+<h3 id="s6-seq">6.1 时序图（含步骤五、七）</h3>
+<figure>
+<svg class="dg" viewBox="0 0 1040 700" role="img" aria-label="转给商户与提现时序">
+  <defs>
+    <marker id="m5" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><polygon points="0,0 10,5 0,10" fill="#1d2430"/></marker>
+  </defs>
+  <rect class="n" x="110" y="20" width="180" height="44"/>
+  <text x="200" y="47" text-anchor="middle" class="b">平台后端</text>
+  <rect class="n-k" x="510" y="20" width="180" height="44"/>
+  <text x="600" y="47" text-anchor="middle" style="fill:#fff" class="b">Zai</text>
+  <rect class="n-g" x="810" y="20" width="180" height="44"/>
+  <text x="900" y="47" text-anchor="middle" class="b">商户的银行</text>
+  <line class="life" x1="200" y1="64" x2="200" y2="685"/>
+  <line class="life" x1="600" y1="64" x2="600" y2="685"/>
+  <line class="life" x1="900" y1="64" x2="900" y2="685"/>
+
+  <text x="12" y="104" class="sm">步骤五</text>
+  <line class="e" x1="200" y1="110" x2="600" y2="110" marker-end="url(#m5)"/>
+  <text x="400" y="102" text-anchor="middle" class="mono">① POST /users（商户）［+ POST /companies］</text>
+  <line class="e" x1="200" y1="150" x2="600" y2="150" marker-end="url(#m5)"/>
+  <text x="400" y="142" text-anchor="middle" class="mono">② POST /bank_accounts</text>
+  <line class="e" x1="200" y1="190" x2="600" y2="190" marker-end="url(#m5)"/>
+  <text x="400" y="182" text-anchor="middle" class="mono">③ PATCH /users/{id}/disbursement_account</text>
+  <line class="e" x1="600" y1="230" x2="200" y2="230" marker-end="url(#m5)"/>
+  <text x="400" y="222" text-anchor="middle" class="mono">webhook users: verification_state=approved</text>
+
+  <text x="12" y="274" class="sm">步骤六</text>
+  <line class="e" x1="200" y1="280" x2="600" y2="280" marker-end="url(#m5)"/>
+  <text x="400" y="272" text-anchor="middle" class="mono">④ POST /items（buyer=客户, seller=商户, type 2）</text>
+  <line class="e-d" x1="600" y1="320" x2="200" y2="320" marker-end="url(#m5)"/>
+  <text x="400" y="312" text-anchor="middle" class="mono">201 items.state=pending</text>
+  <line class="e" x1="200" y1="365" x2="600" y2="365" marker-end="url(#m5)"/>
+  <text x="400" y="357" text-anchor="middle" class="mono">⑤ PATCH /items/{id}/make_payment（客户钱包）</text>
+  <rect class="n-w" x="490" y="382" width="220" height="40"/>
+  <text x="600" y="407" text-anchor="middle">客户钱包 → Item → 商户钱包</text>
+  <line class="e" x1="600" y1="455" x2="200" y2="455" marker-end="url(#m5)"/>
+  <text x="400" y="438" text-anchor="middle" class="mono">⑥ webhook transactions: payment /</text>
+  <text x="400" y="451" text-anchor="middle" class="mono">wallet_account_transfer；items: completed</text>
+
+  <text x="12" y="499" class="sm">步骤七</text>
+  <line class="e" x1="200" y1="505" x2="600" y2="505" marker-end="url(#m5)"/>
+  <text x="400" y="497" text-anchor="middle" class="mono">⑦ POST /wallet_accounts/{商户钱包}/withdraw</text>
+  <line class="e-d" x1="600" y1="545" x2="200" y2="545" marker-end="url(#m5)"/>
+  <text x="400" y="537" text-anchor="middle" class="mono">201 disbursements.state=pending</text>
+  <line class="e" x1="600" y1="590" x2="900" y2="590" marker-end="url(#m5)"/>
+  <text x="750" y="582" text-anchor="middle">⑧ NPP 实时 / DE 批量</text>
+  <line class="e" x1="600" y1="640" x2="200" y2="640" marker-end="url(#m5)"/>
+  <text x="400" y="624" text-anchor="middle" class="mono">⑨ webhook disbursements / batch_transactions</text>
+  <text x="400" y="637" text-anchor="middle" class="mono">state=successful</text>
+</svg>
+<figcaption>图 8-1　从建商户到提现的时序。步骤五每个商户只做一次。</figcaption>
+</figure>
+
+<h3 id="s6-fee">6.2（可选）创建费用</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/fees</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <p>平台要从交易中抽成时先创建费用，再在 Item 的 <code>fee_ids</code> 里引用。不抽成可跳过。</p>
+    <table>
+      <tr><th>参数</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>name</code><span class="req">*</span></td><td>string</td><td>费用名</td></tr>
+      <tr><td><code>fee_type_id</code><span class="req">*</span></td><td>string</td><td><code>1</code> 固定金额；<code>2</code> 百分比；<code>3</code> 百分比封顶；<code>4</code> 百分比保底</td></tr>
+      <tr><td><code>amount</code><span class="req">*</span></td><td>integer</td><td>固定金额时为分；百分比时为万分之一（<code>5</code> = 0.05%）</td></tr>
+      <tr><td><code>cap</code> / <code>min</code> / <code>max</code></td><td>—</td><td>上限、下限</td></tr>
+      <tr><td><code>to</code></td><td>enum</td><td><code>seller</code>：从商户所得中扣（100 − 2 = 98）；<code>buyer</code>：加在客户应付上（100 + 2 = 102）；另有 <code>cc</code>、<code>int_wire</code></td></tr>
+    </table>
+<pre><code>{ "name": "platform-fee-1pct", "fee_type_id": "2", "amount": 100, "to": "seller" }</code></pre>
+  </div>
+</div>
+
+<h3 id="s6-item">6.3 创建 Item</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/items</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>id</code><span class="req">*</span></td><td>string</td><td>平台生成的唯一 ID，<b>不能含 <code>.</code> 或 <code>/</code></b>。建议用平台自己的订单号，可作幂等</td></tr>
+      <tr><td><code>name</code><span class="req">*</span></td><td>string</td><td>交易名称</td></tr>
+      <tr><td><code>amount</code><span class="req">*</span></td><td>integer</td><td>金额（分）</td></tr>
+      <tr><td><code>payment_type</code><span class="req">*</span></td><td>integer</td><td><code>2</code> = Express（官方仅公开此值）</td></tr>
+      <tr><td><code>buyer_id</code><span class="req">*</span></td><td>string</td><td>客户用户 ID</td></tr>
+      <tr><td><code>seller_id</code><span class="req">*</span></td><td>string</td><td>商户用户 ID</td></tr>
+      <tr><td><code>currency</code></td><td>string</td><td><code>AUD</code>，缺省为平台币种</td></tr>
+      <tr><td><code>fee_ids</code></td><td>string</td><td>逗号分隔的费用 ID</td></tr>
+      <tr><td><code>description</code></td><td>string</td><td>描述</td></tr>
+      <tr><td><code>custom_descriptor</code></td><td>string</td><td>开通后显示在对账单上</td></tr>
+      <tr><td><code>buyer_url</code> / <code>seller_url</code> / <code>tax_invoice</code></td><td>—</td><td>其他可选项</td></tr>
+    </table>
+<pre><code>// 请求
+{
+  "id": "order-30001",
+  "name": "Order 30001",
+  "amount": 2500,
+  "currency": "AUD",
+  "payment_type": 2,
+  "buyer_id": "customer-10001",
+  "seller_id": "merchant-20001",
+  "fee_ids": "6c1f8e0e-...",
+  "description": "Payment to merchant-20001"
+}</code></pre>
+    <p>响应 201，<code>items.state = pending</code>（22000）。响应中的 <code>total_outstanding</code>（应付总额，含 buyer 费用）、<code>net_amount</code>、<code>seller_fees</code>、<code>buyer_fees</code> 可用于核对费用。</p>
+  </div>
+</div>
+
+<h3 id="s6-pay">6.4 付款 make_payment</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-patch">PATCH</span><span class="api-path">/items/{id}/make_payment</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>位置</th><th>说明</th></tr>
+      <tr><td><code>id</code><span class="req">*</span></td><td>path</td><td>Item ID</td></tr>
+      <tr><td><code>account_id</code><span class="req">*</span></td><td>body</td><td>付款来源账户 ID（不是用户 ID）。本流程传<b>客户钱包 ID</b>；也可以传客户的卡账户或银行账户（见第 10 节）</td></tr>
+      <tr><td><code>device_id</code> / <code>ip_address</code></td><td>body</td><td>卡付款时必填</td></tr>
+      <tr><td><code>cvv</code> / <code>merchant_phone</code></td><td>body</td><td>可选</td></tr>
+    </table>
+<pre><code>{ "account_id": "5c1c6b10-4c56-0137-8cd7-0242ac110002" }</code></pre>
+    <p>响应 200，返回 Item。Express 类型下状态变为 <code>completed</code>（22500），也可能是 <code>payment_pending</code> / <code>payment_held</code>（被风控冻结）。客户钱包余额须不少于 <code>total_outstanding</code>。</p>
+    <p>资金去向：官方说"付给商户的钱都会经过商户的主钱包"，所以 Item 完成后资金进入<b>商户钱包</b>。<span class="tag t-q">待确认</span> 之后是否由 Zai 按平台配置自动打到商户的出金账户，官方没写（BPAY 指南提到"资金自动出金到平台银行账户"，暗示存在自动出金配置）。若平台配置为手动出金，则执行步骤七。</p>
+  </div>
+</div>
+
+<h3 id="s6-wh">6.5 相关 webhook</h3>
+<p class="codecap">transactions：钱包付 Item <span class="tag t-off">官方原文，links 已省略</span></p>
+<pre><code>{
+    "transactions": {
+        "id": "153a9210-01ea-0138-5352-06c7c110a877",
+        "created_at": "2019-12-16T04:25:58.599Z",
+        "updated_at": "2019-12-16T04:25:58.663Z",
+        "description": "Debit of $1,080.00 from Wallet Account for Credit of $1,080.00 to Item",
+        "payee_name": null,
+        "type": "payment",
+        "type_method": "wallet_account_transfer",
+        "state": "successful",
+        "user_id": "449416d8-ec3c-4c0b-a326-e2cfaadaa3a6",
+        "user_name": "Neol Buyer",
+        "account_id": "89290ee0-7510-0137-fdc6-06502c58c658",
+        "account_type": "wallet_account",
+        "amount": 108000,
+        "currency": "AUD",
+        "debit_credit": "debit",
+        "marketplace": {
+            "group_name": null,
+            "name": "Assembly Production",
+            "short_name": null,
+            "uuid": "cbec69ee-2153-4ac0-940c-cca51a0ff2e8"
+        },
+        "related": {
+            "transactions": [{
+                "id": "153aada0-01ea-0138-9944-06c7c110a877",
+                "account_id": "16017",
+                "account_type": "item",
+                "user_id": "9e9f44d19d65d92ca7ca3b777f9d270e"
+            }]
+        },
+        "links": { "self": null, "users": "...", "fees": "...", "wallet_accounts": "...", "card_accounts": "...",
+                   "paypal_accounts": "...", "bank_accounts": "...", "items": "...", "marketplaces": "...",
+                   "npp_payin_transaction_detail": null }
+    }
+}</code></pre>
+<p>解读：客户钱包 <code>debit</code> 1,080.00 AUD 付给 Item（<code>related.transactions[0].account_type = item</code>）。这是客户钱包的<b>出账</b>，不要误当入金：入金是 <code>type=deposit, debit_credit=credit</code>。</p>
+
+<p class="codecap">items：Item 状态变化 <span class="tag t-off">官方原文，节选</span></p>
+<pre><code>{
+    "items": {
+        "id": "75d07055-5141-4729-a26a-31875e45d7cc",
+        "name": "Assembly test transaction",
+        "state": "pending",
+        "status": 22000,
+        "amount": 55000,
+        "net_amount": 55000,
+        "payment_type_id": 2,
+        "seller_fees": 1100,
+        "buyer_fees": 0,
+        "total_outstanding": 55000,
+        "currency": "AUD",
+        "payment_method": "pending",
+        "buyer_name": "Assembly Buyer",
+        "seller_name": "Assembly Seller",
+        "updated_at": "2019-12-16T03:10:49.872Z",
+        "related": { "buyers": "6385542f-...", "sellers": "e0e30fb0-..." },
+        "links": { "transactions": "/items/75d07055-.../transactions", "batch_transactions": "...", "status": "...", "fees": "..." }
+    }
+}</code></pre>
+<p>解读：以 <code>items.state</code> / <code>status</code> 判断转账结果：<code>completed</code>（22500）表示资金已给到商户；<code>payment_held</code>（22175）被冻结；<code>cancelled</code>、<code>refunded</code> 等见<a href="#status">第 11 节</a>。</p>
+
+<!-- ===================================================== 9 -->
+<h2 id="s7"><span class="step-head"><span class="step-no">步骤七</span>商户提现</span></h2>
+
+<h3 id="s7-api">7.1 提现接口</h3>
+<div class="api">
+  <div class="api-head"><span class="verb v-post">POST</span><span class="api-path">/wallet_accounts/{id}/withdraw</span><span class="api-host">核心 API 主机</span></div>
+  <div class="api-body">
+    <table>
+      <tr><th>参数</th><th>位置</th><th>类型</th><th>说明</th></tr>
+      <tr><td><code>id</code><span class="req">*</span></td><td>path</td><td>string</td><td><b>商户钱包 ID</b>（<code>GET /users/{merchant}/wallet_accounts</code>）</td></tr>
+      <tr><td><code>account_id</code><span class="req">*</span></td><td>body</td><td>string</td><td>目的账户，即商户的银行账户 ID（须已关联到该商户）</td></tr>
+      <tr><td><code>amount</code><span class="req">*</span></td><td>body</td><td>integer</td><td>金额（分），可全额或部分</td></tr>
+      <tr><td><code>reference_id</code></td><td>body</td><td>string</td><td>平台自定义的唯一参考号，不能含 <code>.</code>。建议传，便于对账和防重</td></tr>
+      <tr><td><code>custom_descriptor</code></td><td>body</td><td>string</td><td>需开通。NPP 实时出金最多 200 字符（Zai 会加前缀）；DE 批量出金最多 18 字符</td></tr>
+    </table>
+<pre><code>// 请求
+{
+  "account_id": "7fac6c60-6f5b-0138-eb9a-0a58a9feac03",
+  "amount": 2400,
+  "reference_id": "payout-40001"
+}
+
+// 响应 201（官方样例）
+{
+  "disbursements": {
+    "id": "8a31ebfa-421b-4cbb-9241-632f71b3778a",
+    "reference_id": "7190770-1-2908",
+    "amount": 173,
+    "currency": "AUD",
+    "batch_id": null,
+    "cuscal_payment_transaction_id": null,
+    "created_at": "2020-05-09T07:09:03.383Z",
+    "updated_at": "2020-05-09T07:09:04.585Z",
+    "state": "pending",
+    "to": "Bank Account",
+    "bank_name": "Test Bank Assembly",
+    "bank_account_name": "Assembly seller71718579",
+    "bank_account_number": "XXX130",
+    "bank_routing_number": "XXXXX8",
+    "npp_payout_state": "trying",
+    "links": {
+      "transactions": "/disbursements/8a31ebfa-421b-4cbb-9241-632f71b3778a/transactions",
+      "wallet_accounts": "/disbursements/8a31ebfa-421b-4cbb-9241-632f71b3778a/wallet_accounts",
+      "bank_accounts": "/disbursements/8a31ebfa-421b-4cbb-9241-632f71b3778a/bank_accounts",
+      "paypal_accounts": "/disbursements/8a31ebfa-421b-4cbb-9241-632f71b3778a/paypal_accounts",
+      "items": "/disbursements/8a31ebfa-421b-4cbb-9241-632f71b3778a/items",
+      "users": "/disbursements/8a31ebfa-421b-4cbb-9241-632f71b3778a/users"
+    }
+  }
+}</code></pre>
+    <p>返回的 <code>disbursements.id</code> 是出金单 ID，后续 webhook 用它对应。<code>npp_payout_state = trying</code> 表示先尝试 NPP 实时出金。<span class="tag t-q">待确认</span> 官方没写何时走 NPP、何时走 DE（推测为收款行不支持 NPP 时转 DE，或由平台配置决定）。</p>
+  </div>
+</div>
+
+<h3 id="s7-wh">7.2 出金 webhook</h3>
+<table>
+  <tr><th>出金方式</th><th>object_type</th><th>识别</th><th>状态序列</th></tr>
+  <tr><td>实时出金（NPP）</td><td><code>disbursements</code></td><td>顶层键 <code>disbursements</code>，看 <code>state</code> 与 <code>npp_payout_state</code></td><td><code>bank_processing</code>（<code>trying</code>）→ <code>successful</code>（<code>successful</code>，带 <code>cuscal_payment_transaction_id</code>）；失败为 <code>cancelled</code>（<code>failed</code>）</td></tr>
+  <tr><td>DE 批量出金</td><td><code>batch_transactions</code></td><td><code>type=disbursement</code>，<code>type_method=direct_credit</code></td><td><code>batched</code>(12200) → <code>bank_processing</code>(12700) → <code>successful</code>(12000) 或 <code>invalid_account_details</code>(12360)。批次每天跑 4 次</td></tr>
+  <tr><td>出金分录</td><td><code>transactions</code></td><td><code>type=disbursement</code>，<code>type_method=direct_credit</code>，<code>debit_credit=debit</code></td><td><code>successful</code></td></tr>
+</table>
+<p class="codecap">disbursements：实时出金成功 <span class="tag t-off">官方原文</span></p>
+<pre><code>{
+    "disbursements": {
+        "id": "1c0916c6-e4ef-4d9f-9548-974e2b5cb5cd",
+        "amount": 100000,
+        "currency": "AUD",
+        "batch_id": null,
+        "cuscal_payment_transaction_id": "PRTYAU31XXXN20191216000000000111111",
+        "created_at": "2019-12-16T04:06:48.329Z",
+        "updated_at": "2019-12-16T04:06:52.977Z",
+        "state": "successful",
+        "to": "Bank Account",
+        "bank_name": "BWA",
+        "bank_account_name": "ASSEMBLY TEST",
+        "bank_account_number": "XXX975",
+        "bank_routing_number": "XXXXX1",
+        "npp_payout_state": "successful",
+        "links": {
+            "transactions": "/disbursements/1c0916c6-e4ef-4d9f-9548-974e2b5cb5cd/transactions",
+            "wallet_accounts": "/disbursements/1c0916c6-e4ef-4d9f-9548-974e2b5cb5cd/wallet_accounts",
+            "bank_accounts": "/disbursements/1c0916c6-e4ef-4d9f-9548-974e2b5cb5cd/bank_accounts",
+            "paypal_accounts": "/disbursements/1c0916c6-e4ef-4d9f-9548-974e2b5cb5cd/paypal_accounts",
+            "items": "/disbursements/1c0916c6-e4ef-4d9f-9548-974e2b5cb5cd/items",
+            "users": "/disbursements/1c0916c6-e4ef-4d9f-9548-974e2b5cb5cd/users"
+        }
+    }
+}</code></pre>
+<p>解读：1,000.00 AUD 已经 NPP 打到商户的 BWA 账户（号码遮蔽）。<code>cuscal_payment_transaction_id</code> 是清算行的交易标识，可提供给商户查账。报文中<b>没有 user_id 或钱包 ID</b>，要用 <code>id</code> 对应提现时保存的出金单，或回查 <code>links.users</code> / <code>links.wallet_accounts</code>。同一出金单在 <code>bank_processing</code> 时还会先推送一次（<code>npp_payout_state: trying</code>，<code>cuscal_payment_transaction_id: null</code>）。</p>
+
+<p class="codecap">batch_transactions：DE 批量出金成功 <span class="tag t-off">官方原文，links 已省略</span></p>
+<pre><code>{
+    "batch_transactions": {
+        "created_at": "2019-12-10T05:50:42.384Z",
+        "updated_at": "2019-12-16T06:00:56.206Z",
+        "id": "02516f0e-1736-4172-a07d-13c4d8da4f7c",
+        "account_type": "wallet_account",
+        "type": "disbursement",
+        "type_method": "direct_credit",
+        "batch_id": 3674,
+        "cuscal_payment_transaction_id": null,
+        "reference": "3674: Assembly Production",
+        "deposit_reference": null,
+        "state": "successful",
+        "status": 12000,
+        "user_id": "a2707d3c-873a-4daa-b820-1a56f1c330cb",
+        "account_id": "da771b90-bbfa-0137-7c7e-06991e94040f",
+        "amount": 64039,
+        "currency": "AUD",
+        "debit_credit": "credit",
+        "description": "Debit of $640.39 from Wallet Account for Credit of $640.39 to Bank Account",
+        "related": {
+            "account_to": {
+                "id": "fd0c6160-bbfa-0137-d56a-0674a3bcef4d",
+                "account_type": "bank_account",
+                "user_id": "a2707d3c-873a-4daa-b820-1a56f1c330cb"
+            }
+        },
+        "links": { "self": null, "users": "...", "fees": "...", "wallet_accounts": "...", "card_accounts": "...",
+                   "paypal_accounts": "...", "bank_accounts": "...", "items": "..." }
+    }
+}</code></pre>
+<p>解读：商户（<code>user_id</code>）钱包 <code>account_id</code> 的 640.39 AUD 已经 DE 打到银行账户 <code>related.account_to.id</code>。注意该报文 <code>debit_credit</code> 写的是 <code>credit</code>，而同一出金的 <code>transactions</code> 分录是 <code>debit</code>：<b>不要靠 batch 报文的 debit_credit 判断方向</b>，应以 <code>type = disbursement</code> 为准。</p>
+
+<h3 id="s7-fail">7.3 失败处理</h3>
+<table>
+  <tr><th>情况</th><th>webhook 表现</th><th>资金去向 <span class="tag t-off">官方</span></th><th>处理</th></tr>
+  <tr><td>银行账户信息错误（DE）</td><td>batch_transactions <code>invalid_account_details</code>（12360）</td><td>退回商户钱包</td><td>让商户更正银行账户，重新创建 bank_account 并重设 disbursement_account，再发起提现</td></tr>
+  <tr><td>实时出金失败</td><td>disbursements <code>cancelled</code>，<code>npp_payout_state: failed</code>；或 <code>invalid_account_details</code></td><td>退回商户钱包</td><td>同上；可查 <code>GET /disbursements/{id}</code></td></tr>
+  <tr><td>余额不足</td><td>withdraw 同步返回 4xx</td><td>未扣款</td><td>先查 <code>GET /wallet_accounts/{id}</code> 的 <code>balance</code></td></tr>
+</table>
+
+<!-- ===================================================== 10 -->
+<h2 id="other">10. 其他收款方式简述</h2>
+<p>以下方式不经客户钱包，或流程较特殊，只列关键接口与 webhook。</p>
+<table>
+  <tr><th>方式</th><th>前置</th><th>付款</th><th>webhook</th><th>说明</th></tr>
+  <tr><td class="wrap">银行卡（Visa / Mastercard / Amex）</td><td class="wrap"><code>POST /card_accounts</code>（<code>user_id</code>、<code>full_name</code>、<code>number</code>、<code>expiry_month</code>、<code>expiry_year</code>、<code>cvv</code>）；生产建议用 Hosted Fields 采集，避免卡号经过平台</td><td class="wrap"><code>PATCH /items/{id}/make_payment</code>，<code>account_id</code>=卡账户 ID，必填 <code>device_id</code>、<code>ip_address</code>；3DS 用 <code>make_payment_async</code>（异步主机）</td><td class="wrap"><code>transactions</code> <code>payment/credit_card</code>；结算到商户钱包时 <code>batch_transactions</code> <code>payment_funding/credit_card</code>（<code>related.account_to</code> 为商户钱包）</td><td class="wrap">需 Zai 审批开通。<span class="tag t-test">实测</span> pre-live 平台未开通时创建卡账户返回 422 <code>Merchant has not been onboarded properly</code></td></tr>
+  <tr><td class="wrap">直接扣款（Direct Debit）</td><td class="wrap"><code>POST /bank_accounts</code>（客户的银行账户）+ <code>POST /direct_debit_authorities</code>（<code>account_id</code>、<code>amount</code>）</td><td class="wrap"><code>make_payment</code>，<code>account_id</code>=客户银行账户 ID</td><td class="wrap"><code>batch_transactions</code> <code>payment/direct_debit</code>：<code>batched</code> → <code>bank_processing</code> → <code>successful</code>，或 <code>invalid_account_details</code> / <code>failed_direct_debit</code>(12370)</td><td class="wrap">按批处理，有退票风险。<span class="tag t-test">实测</span> pre-live 未开通时返回 422 <code>You cannot pay by direct debit for this transaction</code></td></tr>
+  <tr><td class="wrap">PayTo</td><td class="wrap">校验并创建协议（AUPM：客户以 PayID 或 BSB+账号授权；MGCR：迁移原有扣款授权），客户在自己银行 App 里批准，5 天内未批准则失效</td><td class="wrap"><code>POST /payto/agreements/{agreement_uuid}/payment_requests/initiate</code>（澳洲新 API 主机），体 <code>priority</code>（<code>ATTENDED</code>/<code>UNATTENDED</code>）、<code>payment_info.instructed_amount</code>（字符串，分）、<code>last_payment</code></td><td class="wrap"><code>payto_agreements</code>（<code>AGREEMENT_*</code> 事件）、<code>payto_payments</code>（<code>PAYMENT_INITIATION_COMPLETED</code> / <code>REJECTED</code>）；资金进客户钱包时另有 <code>transactions</code> 入金；无法对账时 <code>transaction_failure_advice</code>，自动退款</td><td class="wrap">需 Zai 开通。协议报文中含付款人 PayID 或账号</td></tr>
+</table>
+
+<!-- ===================================================== 11 -->
+<h2 id="status">11. 状态码速查 <span class="tag t-off">官方</span></h2>
+<h4>Item（items.state / status）</h4>
+<table>
+  <tr><th>state</th><th>码</th><th>state</th><th>码</th></tr>
+  <tr><td><code>pending</code></td><td>22000</td><td><code>work_completed</code></td><td>22300</td></tr>
+  <tr><td><code>payment_required</code></td><td>22100</td><td><code>problem_flagged</code></td><td>22400</td></tr>
+  <tr><td><code>wire_pending</code></td><td>22110</td><td><code>problem_resolve_requested</code></td><td>22410</td></tr>
+  <tr><td><code>payment_pending</code></td><td>22150</td><td><code>problem_escalated</code></td><td>22420</td></tr>
+  <tr><td><code>payment_held</code></td><td>22175</td><td><b><code>completed</code></b></td><td><b>22500</b></td></tr>
+  <tr><td><code>payment_authorized</code></td><td>22180</td><td><code>cancelled</code></td><td>22575</td></tr>
+  <tr><td><code>void_pending</code></td><td>22185</td><td><code>refunded</code></td><td>22600</td></tr>
+  <tr><td><code>voided</code></td><td>22195</td><td><code>refund_pending</code></td><td>22610</td></tr>
+  <tr><td><code>payment_deposited</code></td><td>22200</td><td><code>refund_flagged</code></td><td>22650</td></tr>
+  <tr><td><code>partial_completed</code></td><td>22700</td><td><code>off_platform_refunded</code></td><td>22670</td></tr>
+  <tr><td><code>partial_paid</code></td><td>22800</td><td><code>off_platform_chargedback</code></td><td>22680</td></tr>
+</table>
+<h4>batch_transactions（state / status）</h4>
+<table>
+  <tr><th>state</th><th>码</th><th>含义</th></tr>
+  <tr><td><code>successful</code></td><td>12000</td><td>成功</td></tr>
+  <tr><td><code>pending_successful</code></td><td>12010</td><td>—</td></tr>
+  <tr><td><code>pending</code></td><td>12100</td><td>待处理</td></tr>
+  <tr><td><code>bpay_pending</code></td><td>12110</td><td>BPAY 已付款，待结算</td></tr>
+  <tr><td><code>batched</code></td><td>12200</td><td>已进入批次（每天 4 次）</td></tr>
+  <tr><td><code>invalid_account_details</code></td><td>12360</td><td>账户信息错误</td></tr>
+  <tr><td><code>failed_direct_debit</code></td><td>12370</td><td>扣款失败</td></tr>
+  <tr><td><code>bank_processing</code></td><td>12700</td><td>银行处理中</td></tr>
+  <tr><td><code>errored</code></td><td>12900</td><td>出错</td></tr>
+</table>
+<h4>disbursements（state + npp_payout_state）</h4>
+<table>
+  <tr><th>state</th><th>npp_payout_state</th><th>含义</th></tr>
+  <tr><td><code>pending</code></td><td><code>null</code> / <code>failed</code></td><td>已创建</td></tr>
+  <tr><td><code>bank_processing</code></td><td><code>trying</code></td><td>处理中</td></tr>
+  <tr><td><code>successful</code></td><td><code>successful</code>（NPP）或 <code>null</code>/<code>failed</code>（转 DE 后成功）</td><td>已到账</td></tr>
+  <tr><td><code>invalid_account_details</code></td><td><code>failed</code></td><td>失败，退回钱包</td></tr>
+  <tr><td><code>cancelled</code></td><td><code>failed</code></td><td>失败，退回钱包</td></tr>
+</table>
+<h4>其他</h4>
+<table>
+  <tr><th>对象</th><th>状态</th></tr>
+  <tr><td>users.verification_state</td><td><code>pending</code> 23000 → <code>pending_check</code> 23100 → <code>approved_kyc_check</code> 23150 → <code>approved</code> 23200</td></tr>
+  <tr><td>virtual_accounts.status</td><td><code>pending_activation</code> → <code>active</code> / <code>activation_failed</code>；<code>disabled</code>、<code>closed</code></td></tr>
+  <tr><td>pay_ids.status</td><td><code>pending_activation</code> → <code>active</code> / <code>activation_failed</code>；<code>deregistered</code></td></tr>
+  <tr><td>transactions.state</td><td>入金、付 Item、出金分录均为 <code>successful</code></td></tr>
+</table>
+
+<!-- ===================================================== 12 -->
+<h2 id="open">12. 待与 Zai 确认 / 文档矛盾</h2>
+<table>
+  <tr><th>#</th><th>问题</th><th>现状</th></tr>
+  <tr><td>1</td><td>Item 完成后，资金是停在商户钱包，还是按平台配置自动打到商户的出金账户？</td><td>官方只说经过商户主钱包；BPAY 指南提到"自动出金"。决定步骤七是否需要主动调用</td></tr>
+  <tr><td>2</td><td>用钱包作为 make_payment 的付款来源是否已为本平台开通？</td><td>Wallet Accounts 指南说需联系 Zai 支持开通；make_payment reference 只提银行账户和卡账户</td></tr>
+  <tr><td>3</td><td>withdraw 何时走 NPP、何时走 DE？</td><td>响应带 <code>npp_payout_state: trying</code>，官方未写路由规则</td></tr>
+  <tr><td>4</td><td>BPAY 入金如何取得付款人信息？</td><td>webhook 无，supplementary_data 不支持 BPAY，官方未给其他方式</td></tr>
+  <tr><td>5</td><td>supplementary_data 对 DE 入金在 pre-live 是否可用？</td><td>概览页说 pre-live 只支持 NPP；Virtual Accounts 指南说仅限生产。NPP 已实测可用</td></tr>
+  <tr><td>6</td><td>pre-live BPAY 模拟为何没有 <code>bpay_pending</code> 和批次？</td><td>官方描述为两阶段，实测为立即 successful。生产应按两阶段处理</td></tr>
+  <tr><td>7</td><td>创建 webhook 时是否发送测试报文？</td><td>官方说发送，实测未收到</td></tr>
+  <tr><td>8</td><td>pre-live 手动验证用户的路径</td><td>reference：<code>PATCH /users/{id}/identity_verified</code>；Postman：<code>PATCH /users/{id}?type=identity_verified</code></td></tr>
+  <tr><td>9</td><td><code>payment_type</code> 的其他取值</td><td>官方只公开 <code>2</code>（Express）</td></tr>
+  <tr><td>10</td><td>webhook object_type 枚举</td><td>Create Webhook 的枚举不含 <code>payto_payments</code>、<code>transaction_failure_advice</code>，但 Webhooks 指南列出了它们</td></tr>
+  <tr><td>11</td><td>批量出金报文的 <code>debit_credit</code></td><td>batch_transactions 示例为 <code>credit</code>，同一出金的 transactions 分录为 <code>debit</code></td></tr>
+  <tr><td>12</td><td>签名示例</td><td>官方 .NET 示例的 base64url 映射写反（见 6.2）</td></tr>
+</table>
+
+<!-- ===================================================== 13 -->
+<h2 id="refs">13. 官方参考链接</h2>
+<table>
+  <tr><th>主题</th><th>链接</th></tr>
+  <tr><td>总流程</td><td><a href="https://developer.hellozai.com/docs/build-a-platform">Build a Platform</a>、<a href="https://developer.hellozai.com/docs/wallet-accounts-1">Wallet Accounts</a>、<a href="https://developer.hellozai.com/docs/onboarding-a-pay-in-user">Onboarding a Payin User</a></td></tr>
+  <tr><td>认证</td><td><a href="https://developer.hellozai.com/reference/token">Token</a></td></tr>
+  <tr><td>用户与企业</td><td><a href="https://developer.hellozai.com/reference/createuser">Create User</a>、<a href="https://developer.hellozai.com/reference/createcompany">Create Company</a>、<a href="https://developer.hellozai.com/reference/verifyuser">Verify User</a></td></tr>
+  <tr><td>虚拟账户与 PayID</td><td><a href="https://developer.hellozai.com/reference/overview-va">Overview</a>、<a href="https://developer.hellozai.com/reference/createvirtualaccount">Create Virtual Account</a>、<a href="https://developer.hellozai.com/reference/registerpayid">Register PayID</a></td></tr>
+  <tr><td>BPAY / NPP 信息</td><td><a href="https://developer.hellozai.com/docs/bpay-payins-workflow">BPAY Payin Workflow</a>、<a href="https://developer.hellozai.com/reference/showwalletaccountnbpaydetails">BPAY Details</a>、<a href="https://developer.hellozai.com/reference/showwalletaccountnppdetails">NPP Details</a></td></tr>
+  <tr><td>付款人回查</td><td><a href="https://developer.hellozai.com/reference/showtransactionsupplementarydata-1">Show Transaction Supplementary Data</a></td></tr>
+  <tr><td>商户与转账</td><td><a href="https://developer.hellozai.com/reference/createbankaccount">Create Bank Account</a>、<a href="https://developer.hellozai.com/reference/setuserdisbursementaccount">Set Disbursement Account</a>、<a href="https://developer.hellozai.com/reference/createfee">Create Fee</a>、<a href="https://developer.hellozai.com/reference/createitem">Create Item</a>、<a href="https://developer.hellozai.com/reference/makepayment">Make Payment</a></td></tr>
+  <tr><td>提现</td><td><a href="https://developer.hellozai.com/reference/withdrawfunds">Withdraw Funds</a></td></tr>
+  <tr><td>Webhook</td><td><a href="https://developer.hellozai.com/docs/webhooks">Webhooks</a>、<a href="https://developer.hellozai.com/docs/verify-webhook-signatures">Verify Webhook Signatures</a>、<a href="https://developer.hellozai.com/reference/webhooks-overview">Webhooks API</a></td></tr>
+  <tr><td>状态</td><td><a href="https://developer.hellozai.com/docs/statuses">Statuses</a></td></tr>
+  <tr><td>PayTo</td><td><a href="https://developer.hellozai.com/docs/payto">PayTo</a></td></tr>
+</table>
+</main>
+</div>
+
+<script>
+  // 侧栏高亮当前章节
+  (function () {
+    var nav = document.getElementById('toc');
+    var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
+    var map = {};
+    links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
+    var targets = Object.keys(map).map(function (id) { return document.getElementById(id); }).filter(Boolean);
+    var current = null;
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) {
+          if (current) current.classList.remove('active');
+          current = map[e.target.id];
+          if (current) {
+            current.classList.add('active');
+            // 只滚动侧栏本身，且仅在侧栏为 sticky（宽屏）时；窄屏时侧栏在页面顶部，不能带动整页
+            if (getComputedStyle(nav).position === 'sticky') {
+              var top = current.offsetTop, h = nav.clientHeight;
+              if (top < nav.scrollTop || top > nav.scrollTop + h - 40) nav.scrollTop = top - h / 2;
+            }
+          }
+        }
+      });
+    }, { rootMargin: '0px 0px -75% 0px' });
+    targets.forEach(function (t) { obs.observe(t); });
+  })();
+</script>
+</body>
+</html>
